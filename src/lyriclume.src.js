@@ -1041,10 +1041,17 @@
 
   let langMenuEl = null;
 
-  function closeLangMenu() {
+  function closeLangMenu(fade) {
     document.removeEventListener('mousemove', onDocMove);
     document.removeEventListener('mousedown', onDocDown);
-    if (langMenuEl) { langMenuEl.remove(); langMenuEl = null; }
+    const el = langMenuEl;
+    langMenuEl = null;
+    if (!el) return;
+    if (!fade) { el.remove(); return; }
+    // 快速淡出（0.1s）再移除
+    el.style.transition = 'opacity .1s linear';
+    el.style.opacity = '0';
+    setTimeout(() => el.remove(), 110);
   }
 
   function onDocDown(ev) {
@@ -1052,15 +1059,19 @@
     if (langMenuEl.contains(ev.target)) return;
     // 点在语言按钮上：交给 click 做开关
     if (ev.target && ev.target.closest && ev.target.closest('.qql-lang')) return;
-    closeLangMenu();
+    closeLangMenu(true);
   }
 
   // 鼠标向左离开菜单所在的竖条、或向右移出窗口边缘，自动收回
   function onDocMove(ev) {
     if (!langMenuEl) return;
     const r = langMenuEl.getBoundingClientRect();
-    if (ev.clientX < r.left - 60) { closeLangMenu(); return; }
-    if (ev.clientX > window.innerWidth - 6) { closeLangMenu(); }
+    // 左边界放宽到「译」按钮的最左侧，右边界是窗口边缘
+    let leftLimit = r.left;
+    const transBtn = $('.qql-trans');
+    if (transBtn) leftLimit = Math.min(leftLimit, transBtn.getBoundingClientRect().left);
+    if (ev.clientX < leftLimit - 8) { closeLangMenu(true); return; }
+    if (ev.clientX > window.innerWidth - 4) { closeLangMenu(true); }
   }
 
   function pickLang(code, item) {
@@ -1090,6 +1101,41 @@
     }, 240);
   }
 
+  /**
+   * 叠在一起依次落下：
+   * 所有按钮先重合在按钮位置，然后依次向下落到各自的卡位。
+   * 减速距离最多 21px（按钮半径），所以看起来是匀速下落、最后轻轻刹住。
+   */
+  function dropItems(items) {
+    const DUR = 300;
+    const T1 = 0.74;          // 前 74% 时间匀速，后面减速
+    items.forEach((el, i) => {
+      const D = el.offsetTop;  // 从按钮位置到卡位的距离
+      if (D <= 0) return;
+      const decel = Math.min(21, D);
+      const linear = (D - decel) / D;
+      el.style.transform = 'translateY(' + (-D) + 'px)';
+      const delay = i * 52;
+      const t0 = performance.now() + delay;
+      const timer = setInterval(() => {
+        const p = Math.max(0, Math.min(1, (performance.now() - t0) / DUR));
+        if (performance.now() < t0) return;
+        let prog;
+        if (p <= T1) {
+          prog = linear * (p / T1);
+        } else {
+          const q = (p - T1) / (1 - T1);
+          prog = linear + (1 - linear) * (1 - Math.pow(1 - q, 3));
+        }
+        el.style.transform = 'translateY(' + (-D * (1 - prog)) + 'px)';
+        if (p >= 1) {
+          el.style.transform = '';
+          clearInterval(timer);
+        }
+      }, 16);
+    });
+  }
+
   function openLangMenu() {
     closeLangMenu();
     const btn = $('.qql-lang');
@@ -1104,6 +1150,7 @@
     menu.style.left = Math.round(br.left - rr.left) + 'px';
     menu.style.top = Math.round(br.top - rr.top) + 'px';
 
+    const items = [];
     LANGS.forEach(([code, label]) => {
       const item = document.createElement('button');
       item.type = 'button';
@@ -1112,10 +1159,13 @@
       item.title = LANG_NAMES[code] || code;
       item.addEventListener('click', ev => { ev.stopPropagation(); pickLang(code, item); });
       menu.appendChild(item);
+      items.push(item);
     });
 
     rootEl.appendChild(menu);
     langMenuEl = menu;
+    dropItems(items);
+
     setTimeout(() => {
       document.addEventListener('mousedown', onDocDown);
       document.addEventListener('mousemove', onDocMove);
@@ -1138,7 +1188,7 @@
     langBtn.addEventListener('mousedown', ev => {
       ev.stopPropagation();
       ev.preventDefault();
-      if (langMenuEl) closeLangMenu();
+      if (langMenuEl) closeLangMenu(true);
       else openLangMenu();
     });
     refreshLangBtn();
