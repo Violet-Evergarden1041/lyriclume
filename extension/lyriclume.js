@@ -914,6 +914,16 @@
    * 下界：最后一行刚好在舞台 66% 处
    */
   /** 手动滚动偏移（暂不限制范围） */
+/**
+   * 滚动端点：
+   *   向上最多滑到「第一行停在舞台 19% 高度处」（图一的样子）
+   *   向下最多滑到「最后一行停在舞台 53% 高度处」（图二的样子）
+   * 用「当前元素位置 - manual」反推 manual=0 时的位置，从而得到 manual 的上下界，
+   * 这样随播放自动滚动时也会持续生效。
+   */
+  const TOP_RATIO = 0.19;
+  const BOTTOM_RATIO = 0.53;
+
   function clampManual() {
     manual = Math.max(-3000, Math.min(3000, manual));
   }
@@ -1383,7 +1393,6 @@
     e.preventDefault();
     if (!rendered) return;   // 没有歌词时不允许滚动
     manual -= e.deltaY;
-    manual = Math.max(-3000, Math.min(3000, manual));
     clampManual();
     manualUntil = performance.now() + 4000;
     trackEl.style.transition = 'none';
@@ -1410,7 +1419,6 @@
     if (!dragging) return;
     moved = Math.abs(e.clientY - dragStartY);
     manual = dragStartManual + (e.clientY - dragStartY);
-    manual = Math.max(-3000, Math.min(3000, manual));
     clampManual();
     manualUntil = performance.now() + 4000;
     applyScroll();
