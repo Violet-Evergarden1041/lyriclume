@@ -255,15 +255,16 @@
   height: 42px;
   padding: 0;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(0, 0, 0, .55);
-  color: #fff;
+  border: none;
+  background: #1ed760;
+  color: #06240f;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   z-index: 8;
+  font-family: inherit;
   -webkit-app-region: no-drag;
-  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+  transition: background .15s ease, transform .15s ease;
 }
 .qql-lang:hover {
   background: rgba(30, 215, 96, .9);
@@ -277,4 +278,45 @@ body.qql-rtl .qql-line .qql-t {
   direction: rtl;
   text-align: right;
   unicode-bidi: plaintext;
+}
+/* ---------- 语言下拉 ---------- */
+.qql-langmenu {
+  position: absolute;
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 50px;
+}
+.qql-langitem {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: #000;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  -webkit-app-region: no-drag;
+  transition: background .15s ease, color .15s ease;
+}
+.qql-langitem:hover,
+.qql-langitem.qql-on {
+  background: #1ed760;
+  color: #06240f;
+}
+
+/* ---------- 「译」按钮的交叉溶解 ---------- */
+.qql-trans { position: absolute; }
+.qql-trans-t { transition: opacity .18s ease; }
+.qql-trans-abs {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
 }

@@ -1005,28 +1005,123 @@
   /* ================= 交互 ================= */
   /* ---- 语言切换 ---- */
   const langBtn = $('.qql-lang');
+
+  const LANG_NAMES = { zh: '中文', en: 'English', ja: '日本語', ko: '한국어', ru: 'Русский', es: 'Español', fr: 'Français', ar: 'العربية' };
+  // 「译」按钮上的字按语言换；没有通用简写的回退到 TR
+  const TRANS_WORD = { zh: '译', en: 'TR', ja: '訳', ko: '번역', ru: 'ПЕР', es: 'TRAD', fr: 'TRAD', ar: 'TR' };
+
+  function setTransLabel(code) {
+    const btn = $('.qql-trans');
+    if (!btn) return;
+    const text = TRANS_WORD[code] || 'TR';
+    let cur = btn.querySelector('.qql-trans-t');
+    if (!cur) {
+      btn.textContent = '';
+      cur = document.createElement('span');
+      cur.className = 'qql-trans-t';
+      cur.textContent = text;
+      btn.appendChild(cur);
+      return;
+    }
+    if (cur.textContent === text) return;
+    // 交叉溶解：新字叠在上面淡入，旧字同时淡出
+    const nu = document.createElement('span');
+    nu.className = 'qql-trans-t qql-trans-abs';
+    nu.textContent = text;
+    nu.style.opacity = '0';
+    btn.appendChild(nu);
+    setTimeout(() => { nu.style.opacity = '1'; cur.style.opacity = '0'; }, 16);
+    setTimeout(() => {
+      if (cur.parentNode) cur.parentNode.removeChild(cur);
+      nu.classList.remove('qql-trans-abs');
+      nu.style.opacity = '';
+    }, 240);
+  }
+
+  let langMenuEl = null;
+
+  function closeLangMenu() {
+    if (langMenuEl) { langMenuEl.remove(); langMenuEl = null; }
+  }
+
+  function onDocDown(ev) {
+    if (!langMenuEl) return;
+    if (langMenuEl.contains(ev.target)) return;
+    if (ev.target === langBtn) return;
+    closeLangMenu();
+  }
+
+  function pickLang(code, item) {
+    if (!langMenuEl) return;
+    const offset = item.offsetTop;
+
+    // 其余选项快速淡出（0.1s，位移结束时早就看不见了）
+    [...langMenuEl.querySelectorAll('.qql-langitem')].forEach(el => {
+      if (el === item) return;
+      el.style.transition = 'opacity .1s linear';
+      el.style.opacity = '0';
+    });
+
+    // 选中的那个向上移动到按钮位置
+    item.style.transition = 'transform .24s cubic-bezier(.22,1,.36,1)';
+    item.style.transform = 'translateY(-' + offset + 'px)';
+
+    setTimeout(() => {
+      closeLangMenu();
+      settings.targetLang = code;
+      saveSettings();
+      refreshLangBtn();
+      current = null;
+      rendered = null;
+      const tr = Spicetify.Player.data && Spicetify.Player.data.item;
+      if (tr) loadForTrack(tr);
+    }, 240);
+  }
+
+  function openLangMenu() {
+    closeLangMenu();
+    const btn = $('.qql-lang');
+    const rootEl = root;
+    if (!btn || !rootEl) return;
+    const br = btn.getBoundingClientRect();
+    const rr = rootEl.getBoundingClientRect();
+    const cur = detectTargetLang();
+
+    const menu = document.createElement('div');
+    menu.className = 'qql-langmenu';
+    menu.style.left = Math.round(br.left - rr.left) + 'px';
+    menu.style.top = Math.round(br.top - rr.top) + 'px';
+
+    LANGS.forEach(([code, label]) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'qql-langitem' + (code === cur ? ' qql-on' : '');
+      item.textContent = label;
+      item.title = LANG_NAMES[code] || code;
+      item.addEventListener('click', ev => { ev.stopPropagation(); pickLang(code, item); });
+      menu.appendChild(item);
+    });
+
+    rootEl.appendChild(menu);
+    langMenuEl = menu;
+    setTimeout(() => document.addEventListener('mousedown', onDocDown), 0);
+  }
+
   function refreshLangBtn() {
     if (!langBtn) return;
     const code = detectTargetLang();
     const auto = !settings.targetLang || settings.targetLang === 'auto';
     langBtn.textContent = langLabel(code);
-    langBtn.title = auto
-      ? '自动跟随语言：' + langLabel(code) + '（点一下切换）'
-      : '翻译为：' + langLabel(code) + '（点一下切换）';
+    langBtn.title = (auto ? '自动跟随界面语言：' : '翻译为：') + (LANG_NAMES[code] || code) + '（点击选择）';
     document.body.classList.toggle('qql-rtl', code === 'ar');
+    setTransLabel(code);
   }
 
   if (langBtn) {
-    langBtn.addEventListener('click', () => {
-      const order = ['auto', 'zh', 'en', 'ja', 'ko', 'ru', 'es', 'fr', 'ar'];
-      const cur = order.indexOf(settings.targetLang || 'auto');
-      settings.targetLang = order[(cur + 1) % order.length];
-      saveSettings();
-      refreshLangBtn();
-      current = null;
-      rendered = null;
-      const item = Spicetify.Player.data && Spicetify.Player.data.item;
-      if (item) loadForTrack(item);
+    langBtn.addEventListener('click', ev => {
+      ev.stopPropagation();
+      if (langMenuEl) closeLangMenu();
+      else openLangMenu();
     });
     refreshLangBtn();
   }
