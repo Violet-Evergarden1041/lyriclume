@@ -1,6 +1,6 @@
 # LyricLume · 译光
 
-[中文](README.md) · [English](README.en.md)
+[中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Русский](README.ru.md) · [Español](README.es.md) · [Français](README.fr.md) · [العربية](README.ar.md)
 
 <img src="docs/demo.gif" width="620" alt="LyricLume demo">
 
