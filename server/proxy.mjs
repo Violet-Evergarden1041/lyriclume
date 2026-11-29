@@ -15,6 +15,12 @@ const HOST = '127.0.0.1';
 const cache = new Map();
 const CACHE_MAX = 200;
 
+function simpleHash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return h.toString(36);
+}
+
 function json(res, code, data) {
   const body = JSON.stringify(data);
   res.writeHead(code, {
@@ -103,6 +109,31 @@ const server = http.createServer(async (req, res) => {
 
     /* 统一入口：网易云优先，失败再退回 QQ；两边都拿不到就返回空 */
 /* 统一入口：网易云优先，失败再退回 QQ；两边都拿不到就返回空 */
+    /* 单纯翻译：前端送来的行数组做机翻，不依赖 QQ/网易云 */
+    if (u.pathname === '/translate') {
+      const to = (u.searchParams.get('to') || '').trim().toLowerCase();
+      let texts = [];
+      if (req.method === 'POST') {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        try { texts = JSON.parse(body || '{}').lines || []; } catch (e) { texts = []; }
+      } else {
+        try { texts = JSON.parse(u.searchParams.get('lines') || '[]'); } catch (e) { texts = []; }
+      }
+      if (!to || !Array.isArray(texts) || !texts.length) return json(res, 400, { error: 'missing to/lines' });
+      const key = 't:' + to + ':' + simpleHash(texts.join('\u0001'));
+      if (cache.has(key)) return json(res, 200, cache.get(key));
+      try {
+        const r = await translateLines(texts, to);
+        const out = { texts: r.texts, provider: r.provider };
+        if (cache.size > CACHE_MAX) cache.clear();
+        cache.set(key, out);
+        return json(res, 200, out);
+      } catch (e) {
+        return json(res, 200, { texts: texts.map(() => ''), provider: null });
+      }
+    }
+
     if (u.pathname === '/resolve') {
       const track = JSON.parse(u.searchParams.get('track') || '{}');
       const to = (u.searchParams.get('to') || '').trim().toLowerCase();

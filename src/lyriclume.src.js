@@ -376,6 +376,74 @@
     throw lastErr;
   }
 
+  /* ---------- Spotify 自带歌词（不依赖爬取） ---------- */
+
+  function guessLang(texts) {
+    const s = (texts || []).join(' ');
+    if (/[\u0600-\u06FF]/.test(s)) return 'ar';
+    if (/[\u0400-\u04FF]/.test(s)) return 'ru';
+    if (/[\uAC00-\uD7AF]/.test(s)) return 'ko';
+    if (/[\u3040-\u30FF]/.test(s)) return 'ja';
+    if (/[\u4E00-\u9FFF]/.test(s)) return 'zh';
+    return 'en';
+  }
+
+  /** Spotify 的行（整行时间）→ 我们需要的逐字 token */
+  function spotifyLinesToData(spl) {
+    const out = [];
+    for (let i = 0; i < spl.length; i++) {
+      const cur = spl[i];
+      const nextT = i + 1 < spl.length ? spl[i + 1].t : cur.t + Math.max(1200, cur.text.length * 320);
+      const chars = Array.from(cur.text);
+      const span = Math.max(300, nextT - cur.t);
+      const per = span / Math.max(1, chars.length);
+      out.push({
+        t: cur.t,
+        dur: span,
+        tokens: chars.map((ch, k) => ({ w: ch, t: Math.round(cur.t + k * per), d: Math.round(per) })),
+        tr: '',
+      });
+    }
+    return out;
+  }
+
+  async function translateViaProxy(texts, to) {
+    const res = await fetch(PROXY + '/translate?to=' + encodeURIComponent(to), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lines: texts }),
+    });
+    const j = await res.json();
+    return (j && j.texts) || [];
+  }
+
+  async function loadFromSpotifyLyrics(uri, targetLang) {
+    const id = String(uri || '').split(':')[2];
+    if (!id || !Spicetify.CosmosAsync) return null;
+    const r = await Spicetify.CosmosAsync.get(
+      'https://spclient.wg.spotify.com/color-lyrics/v2/track/' + id + '?format=json&market=from_token'
+    );
+    const raw = (r && r.lyrics && r.lyrics.lines) || [];
+    const spl = raw
+      .map(l => ({ t: Number(l.startTimeMs) || 0, text: String(l.words || '').trim() }))
+      .filter(x => x.text);
+    if (spl.length < 3) return null;
+
+    let lines = spotifyLinesToData(spl);
+    const srcLang = guessLang(spl.map(x => x.text));
+    if (targetLang && targetLang !== srcLang) {
+      try {
+        const texts = spl.map(x => x.text);
+        const trs = await translateViaProxy(texts, targetLang);
+        if (trs && trs.length) {
+          // 翻译是按「有文字的行」返回的，和 spl 一一对应
+          lines = lines.map((l, i) => Object.assign({}, l, { tr: trs[i] || '' }));
+        }
+      } catch (e) {}
+    }
+    return { lines, uri, source: 'spotify', hasTrans: true, srcLang };
+  }
+
   async function loadForTrack(item) {
     const uri = item.uri;
     const meta = item.metadata || {};
@@ -420,9 +488,20 @@
     setMsg(tr2('loading'));
     try {
       const targetLang = detectTargetLang();
+
+      // 1) 先用 Spotify 自带歌词（不爬取、不会匹配错歌）
+      let spData = null;
+      try { spData = await loadFromSpotifyLyrics(uri, targetLang); } catch (e) { spData = null; }
+      if (spData && spData.lines.length >= 3) {
+        current = spData;
+        cacheSet(targetLang + ':' + uri, current);
+        buildLyrics();
+        return;
+      }
+
+      // 2) 兜底：QQ / 网易云
       const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }) });
       if (targetLang && targetLang !== 'zh') q.set('to', targetLang);
-      // 服务端统一处理：网易云优先，失败自动退回 QQ
       const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2500).then(r => r.json());
       if (!data || !data.source || !(data.lines || []).length) {
         setMsg(tr2('fail'));
