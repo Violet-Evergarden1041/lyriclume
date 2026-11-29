@@ -4,27 +4,38 @@
 
 <img src="docs/demo.gif" width="620" alt="LyricLume demo">
 
-**Word-level karaoke lyrics for Spotify, with Chinese translations from QQ Music.**
+**Word-level karaoke lyrics for Spotify, translated into your language.**
 
-Spotify's built-in lyrics rarely include translations for Japanese songs. QQ Music has high-quality, community-made translations *and* a per-character timing track. LyricLume connects the two: it reads the currently playing track from Spotify, fetches the matching lyrics and translation from QQ Music, and renders them in a full-screen view — original on top, translation underneath, swept left-to-right as the song plays.
+Originals come straight from Spotify's own lyrics API — no scraping, no mismatched songs. Translations are generated into **中文 · English · 日本語 · 한국어 · Русский · Español · Français · العربية**, defaulting to your Spotify UI language and switchable at any time.
 
 ---
 
 ## Features
 
-- **Per-character highlighting** — driven by QQ Music's word-level timestamps, a single edge sweeps continuously across the line instead of jumping line by line
-- **Synchronized translation** — the Chinese line is split according to the original word durations, so it fills at the same pace
+- **Per-character highlighting** — a single edge sweeps continuously across the line, driven by Spotify's word timing
+- **8 translation languages** — 中文 · English · 日本語 · 한국어 · Русский · Español · Français · العربية, defaulting to your UI language and switchable from the palette area
+- **Translation toggle** — the 译 / TR / 訳 / 번역 / ПЕР / TRAD button on the right; it greys out automatically when the target language equals the original
+- **Player-bar entry** — open the overlay with the LL pill in the player bar (or Ctrl+Shift+L)
+- **Playlist floating buttons** — "back to top" and "jump to the playing track" in the top-right of any playlist view
+- **Synchronized translation** — the translated line fills at the same pace as the original
 - **Readable on any cover art** — all lyrics are white; the current line is enlarged
-- **Translation toggle** — one click to hide/show
-- **Hover to seek** — hovering a line reveals `▶ 0'47''`; click the ▶ to jump there
+- **Hover to seek** — hovering a line reveals ▶ 0'47''; click to jump there
 - **Scroll & drag** — wheel or drag to browse; snaps back to the current line after 4s
-- **Cover expansion** — click the album art to enlarge it; lyrics shift right and scale down
+- **Cover expansion** — click the album art to enlarge it
 - **9 color schemes** — 3×3 palette
-- **Local cache** — each track is fetched once
-- **No account needed** — no QQ Music login, no API keys
+- **Local cache** — each track and language is only translated once
+- **No account, no API key** — originals from Spotify, translations from free web endpoints
+
+### Known issues
+
+| Symptom | Why / what to do |
+|---|---|
+| Some songs show no translation | The free endpoints (Google / Bing / Yandex) rate-limit by IP. Caching and a three-provider fallback are in place; it usually recovers within minutes |
+| Translation quality is below human level | It is machine translation. Imagery, rhyme and wordplay are often lost |
+| "Jump to the playing track" does nothing on the first song after a restart | Spotify has no playback position until playback actually starts, so only rendered rows can be found. Press play for a second (even pause right away) and it works |
+| Chinese translations no longer come from QQ / NetEase | Originals now come from Spotify; QQ / NetEase are only used when Spotify has no lyrics for the track |
 
 ---
-
 ## Installation
 
 ### Requirements

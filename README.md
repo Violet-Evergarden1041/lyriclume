@@ -4,11 +4,11 @@
 
 <img src="docs/demo.gif" width="620" alt="LyricLume 演示">
 
-**给 Spotify 加上 QQ 音乐级别的逐字歌词和中文翻译。**
+**给 Spotify 加上逐字染色歌词，并把歌词翻译成你的语言。**
 
-Spotify 自带的歌词对日语歌常常没有翻译，而 QQ 音乐的翻译质量高、还带逐字时间轴。LyricLume 把两边接起来：从 Spotify 读当前播放的歌曲，去 QQ 音乐抓对应歌词和翻译，再用一套逐字染色引擎画在全屏界面上——原文在上、译文在下，唱到哪个字，哪个字变色。
+原文直接取 Spotify 自带歌词（不爬取、不会匹配错歌），翻译支持 **中文 / English / 日本語 / 한국어 / Русский / Español / Français / العربية** 八种语言。译文会自动换成你界面语言对应的版本，也可以随时手动切换。
 
-> Spotify has no translations for most Japanese songs. LyricLume fetches the lyrics **and** Chinese translations from QQ Music, then renders them with word-level karaoke highlighting inside Spotify.
+> Word-level karaoke lyrics for Spotify, translated into **中文 · English · 日本語 · 한국어 · Русский · Español · Français · العربية**. Originals come from Spotify itself; translations are machine-generated (no API key, no account).
 
 ---
 
@@ -17,7 +17,10 @@ Spotify 自带的歌词对日语歌常常没有翻译，而 QQ 音乐的翻译�
 - **逐字染色**：按 QQ 音乐的逐字时间轴，从左到右连续扫过，不是整句突变
 - **翻译同步**：译文按原文词时长切分，原文唱到哪，译文跟到哪
 - **一屏一句不挤**：当前句放大，其余保持白色，深色/浅色背景下都看得清
-- **翻译开关**：右下角「译」按钮，一键显示/隐藏
+- **8 种语言翻译**：中文 / English / 日本語 / 한국어 / Русский / Español / Français / العربية，默认跟随界面语言，可在色板下方切换
+- **翻译开关**：右上角「译 / TR / 訳 / 번역 / ПЕР / TRAD」按钮，一键显示/隐藏；目标语言与原文相同时自动变灰
+- **播放栏入口**：歌词面板入口是播放栏里的 LL 按钮（也可 Ctrl+Shift+L）
+- **播放列表浮动按钮**：右上角「回到顶部」和「回到正在播放」，随时定位当前歌曲
 - **悬停跳转**：鼠标移到某句，右侧浮出 `▶ 0'47''`，点播放键从那里开始
 - **滚轮 / 拖拽**：歌词可以手动上下滑，松手 4 秒后自动回到当前句
 - **封面展开**：点封面放大，歌词右移缩小，歌名渐隐
@@ -27,6 +30,16 @@ Spotify 自带的歌词对日语歌常常没有翻译，而 QQ 音乐的翻译�
 
 ---
 
+## 已知问题
+
+| 现象 | 原因 / 说明 |
+|---|---|
+| 某些歌没有翻译，或翻译是空的 | 免费翻译接口（Google / Bing / Yandex）按 IP 限流，短时间内请求过多会被暂时拒绝。已做缓存与三个通道兜底，通常过几十分钟自动恢复 |
+| 翻译质量不如人工 | 目前是机器翻译。歌词的意象、韵脚、双关会有损失；能看懂，但不一定优美 |
+| 重启后第一首歌，「回到正在播放」按钮可能定位不到 | Spotify 在没有实际开始播放时不会记录「当前是列表第几首」，只能定位已经渲染出来的行。**点一下播放（哪怕立刻暂停）** 即可恢复正常 |
+| 中文翻译不再来自 QQ / 网易云 | 原文改用 Spotify 自带歌词后，翻译走机器翻译；仅在 Spotify 没有歌词时才回退到 QQ / 网易云（那时才有人工翻译） |
+
+---
 ## 安装
 
 ### 前置条件
