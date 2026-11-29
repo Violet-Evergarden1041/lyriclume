@@ -149,7 +149,8 @@
     vol: '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M4 9h3.5L13 4v16l-5.5-5H4z"/></svg>',
   };
 
-  const APP_NAME = '译光';
+  const APP_NAME = 'LL';
+  const APP_TITLE = 'LyricLume';
 
   const root = document.createElement('div');
   root.className = 'qql-root';
@@ -202,7 +203,7 @@
   function makeEntry() {
     const b = document.createElement('button');
     b.className = 'qql-pillbar';
-    b.title = `打开 ${APP_NAME}（Ctrl+Shift+L）`;
+    b.title = `打开 ${APP_TITLE}（Ctrl+Shift+L）`;
     b.textContent = APP_NAME;
     b.addEventListener('click', e => {
       e.stopPropagation();
@@ -1041,14 +1042,25 @@
   let langMenuEl = null;
 
   function closeLangMenu() {
+    document.removeEventListener('mousemove', onDocMove);
+    document.removeEventListener('mousedown', onDocDown);
     if (langMenuEl) { langMenuEl.remove(); langMenuEl = null; }
   }
 
   function onDocDown(ev) {
     if (!langMenuEl) return;
     if (langMenuEl.contains(ev.target)) return;
-    if (ev.target === langBtn) return;
+    // 点在语言按钮上：交给 click 做开关
+    if (ev.target && ev.target.closest && ev.target.closest('.qql-lang')) return;
     closeLangMenu();
+  }
+
+  // 鼠标向左离开菜单所在的竖条、或向右移出窗口边缘，自动收回
+  function onDocMove(ev) {
+    if (!langMenuEl) return;
+    const r = langMenuEl.getBoundingClientRect();
+    if (ev.clientX < r.left - 60) { closeLangMenu(); return; }
+    if (ev.clientX > window.innerWidth - 6) { closeLangMenu(); }
   }
 
   function pickLang(code, item) {
@@ -1104,7 +1116,10 @@
 
     rootEl.appendChild(menu);
     langMenuEl = menu;
-    setTimeout(() => document.addEventListener('mousedown', onDocDown), 0);
+    setTimeout(() => {
+      document.addEventListener('mousedown', onDocDown);
+      document.addEventListener('mousemove', onDocMove);
+    }, 0);
   }
 
   function refreshLangBtn() {
@@ -1118,8 +1133,11 @@
   }
 
   if (langBtn) {
-    langBtn.addEventListener('click', ev => {
+    // 用 mousedown 而不是 click：click 之前 document 上的关闭逻辑会先跑一遍，
+    // 导致「开→关→再开」看起来关不掉。stopPropagation 让 document 收不到这次按下。
+    langBtn.addEventListener('mousedown', ev => {
       ev.stopPropagation();
+      ev.preventDefault();
       if (langMenuEl) closeLangMenu();
       else openLangMenu();
     });
