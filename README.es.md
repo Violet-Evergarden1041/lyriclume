@@ -10,6 +10,16 @@ El texto original procede de la propia API de letras de Spotify (sin scraping y 
 
 ---
 
+## Dónde están los botones
+
+| Ubicación | Botón | Para qué sirve |
+|---|---|---|
+| ![barra del reproductor](docs/btn-playerbar.png) | `LL` | Abrir la letra a pantalla completa (o `Ctrl+Shift+L`) |
+| ![lista de reproducción](docs/btn-playlist.png) | `↑` / `◉` | Ir al inicio de la lista / ir a la canción en reproducción |
+| ![panel de letra](docs/btn-overlay.png) | `TR` / `中` | Mostrar u ocultar la traducción / cambiar el idioma |
+
+---
+
 ## Características
 
 - **Resaltado por carácter** — la línea se recorre de izquierda a derecha, no cambia de golpe

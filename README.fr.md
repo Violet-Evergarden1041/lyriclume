@@ -10,6 +10,16 @@ Le texte original provient de l'API de paroles de Spotify (aucun scraping, aucun
 
 ---
 
+## Où sont les boutons
+
+| Emplacement | Bouton | À quoi ça sert |
+|---|---|---|
+| ![barre du lecteur](docs/btn-playerbar.png) | `LL` | Ouvrir les paroles en plein écran (ou `Ctrl+Shift+L`) |
+| ![playlist](docs/btn-playlist.png) | `↑` / `◉` | Retour en haut de la liste / aller au morceau en cours |
+| ![panneau des paroles](docs/btn-overlay.png) | `TRAD` / `中` | Afficher ou masquer la traduction / changer de langue |
+
+---
+
 ## Fonctionnalités
 
 - **Surbrillance caractère par caractère** — la ligne est balayée de gauche à droite, sans changement brutal

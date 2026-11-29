@@ -10,6 +10,16 @@ Originals come straight from Spotify's own lyrics API — no scraping, no mismat
 
 ---
 
+## Where are the buttons?
+
+| Location | Button | What it does |
+|---|---|---|
+| ![player bar](docs/btn-playerbar.png) | `LL` | Open the full-screen lyrics panel (or `Ctrl+Shift+L`) |
+| ![playlist](docs/btn-playlist.png) | `↑` / `◉` | Back to the top of the list / jump to the playing track |
+| ![overlay](docs/btn-overlay.png) | `译` / `中` | Show or hide the translation / switch translation language |
+
+---
+
 ## Features
 
 - **Per-character highlighting** — a single edge sweeps continuously across the line, driven by Spotify's word timing
@@ -36,6 +46,7 @@ Originals come straight from Spotify's own lyrics API — no scraping, no mismat
 | Chinese translations no longer come from QQ / NetEase | Originals now come from Spotify; QQ / NetEase are only used when Spotify has no lyrics for the track |
 
 ---
+
 ## Installation
 
 ### Requirements
