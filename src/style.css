@@ -322,3 +322,10 @@ body.qql-rtl .qql-line .qql-t {
   display: grid;
   place-items: center;
 }
+/* 「译」不可用（目标语言 = 原文） */
+.qql-trans.qql-na {
+  background: rgba(255, 255, 255, .07) !important;
+  color: #5f5f5f !important;
+  cursor: default;
+  pointer-events: none;
+}

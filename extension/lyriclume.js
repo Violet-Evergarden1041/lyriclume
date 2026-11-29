@@ -19,6 +19,20 @@
     ['zh', '中'], ['en', 'EN'], ['ja', '日'], ['ko', '한'], ['ru', 'РУ'], ['es', 'ES'], ['fr', 'FR'], ['ar', 'عر'],
   ];
 
+  /** 从系统/浏览器语言推断一个默认目标语言 */
+  function osLang() {
+    let s = '';
+    try { s = String(navigator.languages && navigator.languages[0] || navigator.language || '').toLowerCase(); } catch (e) {}
+    if (s.startsWith('zh')) return 'zh';
+    if (s.startsWith('ja')) return 'ja';
+    if (s.startsWith('ko')) return 'ko';
+    if (s.startsWith('ru')) return 'ru';
+    if (s.startsWith('es')) return 'es';
+    if (s.startsWith('fr')) return 'fr';
+    if (s.startsWith('ar')) return 'ar';
+    return 'en';
+  }
+
   function detectTargetLang() {
     if (settings.targetLang && settings.targetLang !== 'auto') return settings.targetLang;
     let loc = '';
@@ -130,9 +144,13 @@
     { showTrans: true, targetLang: 'auto', colors: PRESETS[0].slice(), offset: 0, colorIndex: 0 },
     JSON.parse(localStorage.getItem(LS_KEY) || '{}')
   );
+  if (!settings.targetLang) {
+    settings.targetLang = osLang();
+    try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
   const saveSettings = () => localStorage.setItem(LS_KEY, JSON.stringify(settings));
 
-  const css = "\n  /* 播放栏入口：扁平长椭圆「译光」 */\n  .qql-pillbar {\n    position: absolute; left: 220px; top: 50%; transform: translateY(-50%);\n    height: 31px; padding: 0 16px; margin: 0; gap: 0;\n    border-radius: 16px; border: 1.5px solid rgba(30,215,96,.85);\n    background: #121214; color: #1ed760;\n    font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: .5px;\n    display: inline-flex; align-items: center; justify-content: center;\n    cursor: pointer; white-space: nowrap; z-index: 4;\n    -webkit-app-region: no-drag;\n    transition: background .18s, transform .18s, border-color .18s;\n  }\n  .qql-pillbar:hover { background: rgba(30,215,96,.16); border-color: #1ed760; transform: translateY(-50%) scale(1.03); }\n\n  .qql-root {\n    position: fixed !important; inset: 0 !important; z-index: 9999 !important;\n    display: none; background: #07080a !important; color: #fff !important;\n    font-family: \"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",system-ui,sans-serif !important;\n    overflow: hidden; user-select: none;\n  }\n  .qql-root.qql-open { display: block !important; }\n  .qql-root * { box-sizing: border-box; }\n\n  .qql-bg {\n    position: absolute; inset: -25%; z-index: 0;\n    background-size: cover; background-position: center;\n    filter: blur(72px) saturate(1.9) brightness(.62);\n    transform: scale(1.15);\n  }\n  .qql-scrim { position: absolute; inset: 0; z-index: 1; background: rgba(0,0,0,.16); }\n\n  .qql-collapse {\n    position: absolute; left: 24px; top: 50px; z-index: 8;\n    width: 56px; height: 56px; border-radius: 50%; border: none;\n    background: #ffffff12; color: #e2e2e2; cursor: pointer;\n    display: grid; place-items: center;\n    transition: background .2s; -webkit-app-region: no-drag;\n  }\n  .qql-collapse:hover { background: #ffffff26; }\n\n  .qql-trans {\n    position: absolute; right: 190px; top: 21px; z-index: 8;\n    width: 52px; height: 52px; border-radius: 50%; border: none;\n    background: #ffffff14; color: #b9b9b9; font-size: 17px; font-weight: 700;\n    cursor: pointer; display: grid; place-items: center; font-family: inherit;\n    transition: background .2s, color .2s; -webkit-app-region: no-drag;\n  }\n  .qql-trans:hover { background: #ffffff26; }\n  .qql-trans.qql-on { background: #1ed760; color: #06240f; }\n\n  .qql-colors {\n    position: absolute; right: 40px; top: 118px; z-index: 8;\n    display: grid; grid-template-columns: repeat(3, 42px); grid-auto-rows: 42px; gap: 14px;\n    -webkit-app-region: no-drag;\n  }\n  .qql-color {\n    width: 42px; height: 42px; border-radius: 50%; border: 3px solid transparent;\n    cursor: pointer; padding: 0; transition: transform .15s, border-color .15s;\n  }\n  .qql-color:hover { transform: scale(1.1); }\n  .qql-color.qql-on { border-color: #fff; }\n\n  .qql-head {\n    position: absolute; left: 24px; top: 140px; z-index: 4;\n    display: flex; align-items: flex-start; gap: 18px;\n    transition: top .45s, left .45s;\n  }\n  .qql-art {\n    width: 155px; height: 155px; border-radius: 8px; flex: none; cursor: pointer;\n    background: linear-gradient(135deg,#2f6b3f,#7ee08a 60%,#f3f7a3);\n    background-size: cover; background-position: center;\n    box-shadow: 0 10px 34px #0009;\n    transition: width .45s cubic-bezier(.25,.85,.25,1),\n                height .45s cubic-bezier(.25,.85,.25,1),\n                border-radius .45s, box-shadow .45s;\n  }\n  .qql-meta { min-width: 0; padding-top: 4px; transition: opacity .28s; }\n  .qql-title { font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }\n  .qql-sub { font-size: 14.5px; color: #a2a2a2; margin-top: 6px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n\n  .qql-root.qql-exp .qql-head { left: 16%; top: 24%; }\n  .qql-root.qql-exp .qql-art {\n    width: min(420px, 26vw); height: min(420px, 26vw); border-radius: 10px;\n    box-shadow: 0 30px 80px #000c;\n  }\n  .qql-root.qql-exp .qql-meta { opacity: 0; pointer-events: none; }\n\n  .qql-body {\n    position: absolute; z-index: 3; overflow: hidden; cursor: grab;\n    left: 0; right: 0; top: 12.5%; bottom: 16%;\n    transition: left .45s cubic-bezier(.25,.85,.25,1), right .45s cubic-bezier(.25,.85,.25,1),\n                top .45s, bottom .45s;\n    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);\n            mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);\n  }\n  .qql-body.qql-drag { cursor: grabbing; }\n  .qql-root.qql-exp .qql-body { left: 50.6%; right: 13.4%; top: 14.6%; bottom: 16.5%; }\n  .qql-stage { height: 100%; transition: transform .45s cubic-bezier(.25,.85,.25,1); transform-origin: center center; }\n  .qql-root.qql-exp .qql-stage { transform: scale(.9); }\n  .qql-track { transition: transform .55s cubic-bezier(.25,.85,.25,1); }\n\n  .qql-line { padding: 10px 0; cursor: pointer; }\n  .qql-row { text-align: center; line-height: 0; }\n  .qql-row-t { margin-top: 9px; }\n  .qql-o, .qql-t { position: relative; display: inline-block; white-space: pre; }\n  .qql-o {\n    font-size: 26px; font-weight: 700; color: #ffffff; line-height: 1.45;\n    transition: font-size .3s cubic-bezier(.25,.85,.25,1), color .3s;\n  }\n  .qql-line.qql-past .qql-o { color: #e0e0e0; }\n  .qql-line.qql-now .qql-o { font-size: 34px; color: #ffffff; }\n  .qql-t {\n    font-size: 20px; font-weight: 500; color: #e6e6e6; line-height: 1.45;\n  }\n  .qql-line.qql-now .qql-t { color: #ffffff; }\n  .qql-line.qql-hasnot .qql-t { display: none; }\n  body:not(.qql-trans-on) .qql-t { display: none; }\n\n  .qql-fill {\n    position: absolute; inset: 0; pointer-events: none;\n    background-image: var(--qql-grad);\n    -webkit-background-clip: text; background-clip: text; color: transparent;\n    clip-path: inset(-35% calc(100% - var(--qql-x, 0px)) -35% 0);\n  }\n  .qql-line.qql-past .qql-fill { opacity: .45; }\n\n  .qql-tip {\n    position: absolute; left: 100%; top: 50%; margin-left: 14px;\n    transform: translateY(-50%);\n    display: flex; align-items: center; gap: 8px;\n    font-size: 12px; font-weight: 600; color: #9a9a9a; background: #ffffff10;\n    padding: 4px 10px 4px 4px; border-radius: 14px; opacity: 0; pointer-events: none;\n    transition: opacity .15s; white-space: nowrap;\n  }\n  .qql-line:hover .qql-tip { opacity: 1; }\n  .qql-jump {\n    pointer-events: auto; width: 24px; height: 24px; border-radius: 50%;\n    border: none; padding: 0; background: #ffffff24; color: #e8e8e8;\n    font-size: 10px; line-height: 1; display: grid; place-items: center;\n    cursor: pointer; transition: background .15s, color .15s;\n  }\n  .qql-jump:hover { background: #1ed760; color: #06240f; }\n\n  .qql-prog {\n    position: absolute; z-index: 6; left: 16%; right: 13.4%; bottom: 94px;\n    display: flex; align-items: center; gap: 14px;\n  }\n  .qql-time { font-size: 12px; color: #a2a2a2; font-variant-numeric: tabular-nums; min-width: 42px; }\n  .qql-time.qql-dur { text-align: right; }\n  .qql-bar { flex: 1; height: 5px; background: #ffffff30; border-radius: 3px; position: relative; cursor: pointer; }\n  .qql-bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: #fff; border-radius: 3px; }\n  .qql-bar::after { content: \"\"; position: absolute; inset: -9px 0; }\n  .qql-bar > b {\n    position: absolute; top: 50%; left: 0; width: 14px; height: 14px;\n    margin: -7px 0 0 -7px; border-radius: 50%; background: #fff;\n    box-shadow: 0 2px 8px #000a; opacity: 0; transition: opacity .12s;\n    pointer-events: none;\n  }\n  .qql-prog:hover .qql-bar > b, .qql-bar.qql-scrub > b { opacity: 1; }\n\n  .qql-ctrls {\n    position: absolute; z-index: 6; left: 0; right: 0; bottom: 16px;\n    display: flex; align-items: center; justify-content: center; gap: 40px;\n  }\n  .qql-ctrls button {\n    background: none; border: none; cursor: pointer; color: #e0e0e0;\n    padding: 8px; border-radius: 50%; line-height: 0;\n    transition: color .15s, background .15s, transform .15s; -webkit-app-region: no-drag;\n  }\n  .qql-ctrls button:hover { color: #fff; background: #ffffff16; }\n  .qql-ctrls button > svg { pointer-events: none; }   /* 点击永远落在 button 上 */\n  .qql-ctrls button:active { transform: scale(.93); }\n  .qql-ctrls .qql-play {\n    width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #000;\n    display: grid; place-items: center;\n  }\n  .qql-ctrls .qql-on { color: #1ed760; }\n\n  .qql-volpop {\n    position: absolute; z-index: 20;\n    width: 62px; padding: 16px 0 12px; border-radius: 12px;\n    background: #1c1c1e; box-shadow: 0 16px 44px #000b;\n    display: none; flex-direction: column; align-items: center; gap: 10px;\n  }\n  .qql-volpop.qql-show { display: flex; }\n  .qql-volpop::after {\n    content: \"\"; position: absolute; bottom: -7px; left: 50%; margin-left: -7px;\n    width: 14px; height: 14px; background: #1c1c1e; transform: rotate(45deg);\n  }\n  .qql-voltrack {\n    position: relative; width: 6px; height: 150px; border-radius: 3px;\n    background: #ffffff2e; cursor: pointer;\n  }\n  .qql-voltrack > i {\n    position: absolute; left: 0; right: 0; bottom: 0; height: 70%;\n    background: #fff; border-radius: 3px;\n  }\n  .qql-voltrack > b {\n    position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px;\n    border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #000a; bottom: 70%; margin-bottom: -6px;\n  }\n  .qql-volnum { font-size: 12px; color: #d0d0d0; font-variant-numeric: tabular-nums; }\n  .qql-volico { color: #8f8f8f; line-height: 0; }\n\n  .qql-msg { text-align: center; color: #8a8a8a; font-size: 13px; line-height: 1.9; padding: 60px 20px; }\n  \n/* ---------- 右上角浮动按钮 ---------- */\n.qql-fab {\n  position: fixed;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0;\n  background: rgba(0, 0, 0, .62);\n  border: 1px solid rgba(255, 255, 255, .16);\n  color: #fff;\n  cursor: pointer;\n  z-index: 2147482000;\n  opacity: 0;\n  transition: opacity .2s ease, background .15s ease, border-color .15s ease, transform .15s ease;\n  backdrop-filter: blur(8px);\n  -webkit-backdrop-filter: blur(8px);\n}\n.qql-fab svg { width: 22px; height: 22px; display: block; pointer-events: none; }\n.qql-fab:hover {\n  background: rgba(30, 215, 96, .92);\n  border-color: rgba(30, 215, 96, 1);\n  color: #0b0b0c;\n  transform: scale(1.08);\n}\n.qql-fab:active { transform: scale(.96); }\n/* 点了但找不到目标：抖一下提示 */\n@keyframes qql-fab-shake {\n  0%, 100% { transform: translateX(0); }\n  20% { transform: translateX(-3px); }\n  40% { transform: translateX(3px); }\n  60% { transform: translateX(-2px); }\n  80% { transform: translateX(2px); }\n}\n.qql-fab.qql-fab-nope {\n  border-color: rgba(255, 90, 90, .95) !important;\n  color: #ff6b6b !important;\n  animation: qql-fab-shake .42s ease;\n}\n/* ---------- 语言按钮 ---------- */\n.qql-lang {\n  position: absolute;\n  top: 362px;\n  right: 45px;\n  width: 42px;\n  height: 42px;\n  padding: 0;\n  border-radius: 50%;\n  border: none;\n  background: #1ed760;\n  color: #06240f;\n  font-size: 12px;\n  font-weight: 700;\n  cursor: pointer;\n  z-index: 8;\n  font-family: inherit;\n  -webkit-app-region: no-drag;\n  transition: background .15s ease, transform .15s ease;\n}\n.qql-lang:hover {\n  background: rgba(30, 215, 96, .9);\n  border-color: rgba(30, 215, 96, 1);\n  color: #0b0b0c;\n  transform: scale(1.05);\n}\n\n/* 阿拉伯语：译文行右对齐并从右往左 */\nbody.qql-rtl .qql-line .qql-t {\n  direction: rtl;\n  text-align: right;\n  unicode-bidi: plaintext;\n}\n/* ---------- 语言下拉 ---------- */\n.qql-langmenu {\n  position: absolute;\n  z-index: 9;\n  pointer-events: none;   /* 容器本身不吃点击，否则会盖住下面的按钮 */\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding-top: 50px;\n}\n.qql-langitem {\n  pointer-events: auto;\n  width: 42px;\n  height: 42px;\n  border-radius: 50%;\n  border: none;\n  padding: 0;\n  background: #000;\n  color: #fff;\n  font-size: 12px;\n  font-weight: 700;\n  font-family: inherit;\n  cursor: pointer;\n  display: grid;\n  place-items: center;\n  -webkit-app-region: no-drag;\n  transition: background .15s ease, color .15s ease;\n}\n.qql-langitem:hover,\n.qql-langitem.qql-on {\n  background: #1ed760;\n  color: #06240f;\n}\n\n/* ---------- 「译」按钮的交叉溶解 ---------- */\n.qql-trans { position: absolute; }\n.qql-trans-t { transition: opacity .18s ease; }\n.qql-trans-abs {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n}";
+  const css = "\n  /* 播放栏入口：扁平长椭圆「译光」 */\n  .qql-pillbar {\n    position: absolute; left: 220px; top: 50%; transform: translateY(-50%);\n    height: 31px; padding: 0 16px; margin: 0; gap: 0;\n    border-radius: 16px; border: 1.5px solid rgba(30,215,96,.85);\n    background: #121214; color: #1ed760;\n    font-family: inherit; font-size: 15px; font-weight: 700; letter-spacing: .5px;\n    display: inline-flex; align-items: center; justify-content: center;\n    cursor: pointer; white-space: nowrap; z-index: 4;\n    -webkit-app-region: no-drag;\n    transition: background .18s, transform .18s, border-color .18s;\n  }\n  .qql-pillbar:hover { background: rgba(30,215,96,.16); border-color: #1ed760; transform: translateY(-50%) scale(1.03); }\n\n  .qql-root {\n    position: fixed !important; inset: 0 !important; z-index: 9999 !important;\n    display: none; background: #07080a !important; color: #fff !important;\n    font-family: \"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",system-ui,sans-serif !important;\n    overflow: hidden; user-select: none;\n  }\n  .qql-root.qql-open { display: block !important; }\n  .qql-root * { box-sizing: border-box; }\n\n  .qql-bg {\n    position: absolute; inset: -25%; z-index: 0;\n    background-size: cover; background-position: center;\n    filter: blur(72px) saturate(1.9) brightness(.62);\n    transform: scale(1.15);\n  }\n  .qql-scrim { position: absolute; inset: 0; z-index: 1; background: rgba(0,0,0,.16); }\n\n  .qql-collapse {\n    position: absolute; left: 24px; top: 50px; z-index: 8;\n    width: 56px; height: 56px; border-radius: 50%; border: none;\n    background: #ffffff12; color: #e2e2e2; cursor: pointer;\n    display: grid; place-items: center;\n    transition: background .2s; -webkit-app-region: no-drag;\n  }\n  .qql-collapse:hover { background: #ffffff26; }\n\n  .qql-trans {\n    position: absolute; right: 190px; top: 21px; z-index: 8;\n    width: 52px; height: 52px; border-radius: 50%; border: none;\n    background: #ffffff14; color: #b9b9b9; font-size: 17px; font-weight: 700;\n    cursor: pointer; display: grid; place-items: center; font-family: inherit;\n    transition: background .2s, color .2s; -webkit-app-region: no-drag;\n  }\n  .qql-trans:hover { background: #ffffff26; }\n  .qql-trans.qql-on { background: #1ed760; color: #06240f; }\n\n  .qql-colors {\n    position: absolute; right: 40px; top: 118px; z-index: 8;\n    display: grid; grid-template-columns: repeat(3, 42px); grid-auto-rows: 42px; gap: 14px;\n    -webkit-app-region: no-drag;\n  }\n  .qql-color {\n    width: 42px; height: 42px; border-radius: 50%; border: 3px solid transparent;\n    cursor: pointer; padding: 0; transition: transform .15s, border-color .15s;\n  }\n  .qql-color:hover { transform: scale(1.1); }\n  .qql-color.qql-on { border-color: #fff; }\n\n  .qql-head {\n    position: absolute; left: 24px; top: 140px; z-index: 4;\n    display: flex; align-items: flex-start; gap: 18px;\n    transition: top .45s, left .45s;\n  }\n  .qql-art {\n    width: 155px; height: 155px; border-radius: 8px; flex: none; cursor: pointer;\n    background: linear-gradient(135deg,#2f6b3f,#7ee08a 60%,#f3f7a3);\n    background-size: cover; background-position: center;\n    box-shadow: 0 10px 34px #0009;\n    transition: width .45s cubic-bezier(.25,.85,.25,1),\n                height .45s cubic-bezier(.25,.85,.25,1),\n                border-radius .45s, box-shadow .45s;\n  }\n  .qql-meta { min-width: 0; padding-top: 4px; transition: opacity .28s; }\n  .qql-title { font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }\n  .qql-sub { font-size: 14.5px; color: #a2a2a2; margin-top: 6px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n\n  .qql-root.qql-exp .qql-head { left: 16%; top: 24%; }\n  .qql-root.qql-exp .qql-art {\n    width: min(420px, 26vw); height: min(420px, 26vw); border-radius: 10px;\n    box-shadow: 0 30px 80px #000c;\n  }\n  .qql-root.qql-exp .qql-meta { opacity: 0; pointer-events: none; }\n\n  .qql-body {\n    position: absolute; z-index: 3; overflow: hidden; cursor: grab;\n    left: 0; right: 0; top: 12.5%; bottom: 16%;\n    transition: left .45s cubic-bezier(.25,.85,.25,1), right .45s cubic-bezier(.25,.85,.25,1),\n                top .45s, bottom .45s;\n    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);\n            mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);\n  }\n  .qql-body.qql-drag { cursor: grabbing; }\n  .qql-root.qql-exp .qql-body { left: 50.6%; right: 13.4%; top: 14.6%; bottom: 16.5%; }\n  .qql-stage { height: 100%; transition: transform .45s cubic-bezier(.25,.85,.25,1); transform-origin: center center; }\n  .qql-root.qql-exp .qql-stage { transform: scale(.9); }\n  .qql-track { transition: transform .55s cubic-bezier(.25,.85,.25,1); }\n\n  .qql-line { padding: 10px 0; cursor: pointer; }\n  .qql-row { text-align: center; line-height: 0; }\n  .qql-row-t { margin-top: 9px; }\n  .qql-o, .qql-t { position: relative; display: inline-block; white-space: pre; }\n  .qql-o {\n    font-size: 26px; font-weight: 700; color: #ffffff; line-height: 1.45;\n    transition: font-size .3s cubic-bezier(.25,.85,.25,1), color .3s;\n  }\n  .qql-line.qql-past .qql-o { color: #e0e0e0; }\n  .qql-line.qql-now .qql-o { font-size: 34px; color: #ffffff; }\n  .qql-t {\n    font-size: 20px; font-weight: 500; color: #e6e6e6; line-height: 1.45;\n  }\n  .qql-line.qql-now .qql-t { color: #ffffff; }\n  .qql-line.qql-hasnot .qql-t { display: none; }\n  body:not(.qql-trans-on) .qql-t { display: none; }\n\n  .qql-fill {\n    position: absolute; inset: 0; pointer-events: none;\n    background-image: var(--qql-grad);\n    -webkit-background-clip: text; background-clip: text; color: transparent;\n    clip-path: inset(-35% calc(100% - var(--qql-x, 0px)) -35% 0);\n  }\n  .qql-line.qql-past .qql-fill { opacity: .45; }\n\n  .qql-tip {\n    position: absolute; left: 100%; top: 50%; margin-left: 14px;\n    transform: translateY(-50%);\n    display: flex; align-items: center; gap: 8px;\n    font-size: 12px; font-weight: 600; color: #9a9a9a; background: #ffffff10;\n    padding: 4px 10px 4px 4px; border-radius: 14px; opacity: 0; pointer-events: none;\n    transition: opacity .15s; white-space: nowrap;\n  }\n  .qql-line:hover .qql-tip { opacity: 1; }\n  .qql-jump {\n    pointer-events: auto; width: 24px; height: 24px; border-radius: 50%;\n    border: none; padding: 0; background: #ffffff24; color: #e8e8e8;\n    font-size: 10px; line-height: 1; display: grid; place-items: center;\n    cursor: pointer; transition: background .15s, color .15s;\n  }\n  .qql-jump:hover { background: #1ed760; color: #06240f; }\n\n  .qql-prog {\n    position: absolute; z-index: 6; left: 16%; right: 13.4%; bottom: 94px;\n    display: flex; align-items: center; gap: 14px;\n  }\n  .qql-time { font-size: 12px; color: #a2a2a2; font-variant-numeric: tabular-nums; min-width: 42px; }\n  .qql-time.qql-dur { text-align: right; }\n  .qql-bar { flex: 1; height: 5px; background: #ffffff30; border-radius: 3px; position: relative; cursor: pointer; }\n  .qql-bar > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: #fff; border-radius: 3px; }\n  .qql-bar::after { content: \"\"; position: absolute; inset: -9px 0; }\n  .qql-bar > b {\n    position: absolute; top: 50%; left: 0; width: 14px; height: 14px;\n    margin: -7px 0 0 -7px; border-radius: 50%; background: #fff;\n    box-shadow: 0 2px 8px #000a; opacity: 0; transition: opacity .12s;\n    pointer-events: none;\n  }\n  .qql-prog:hover .qql-bar > b, .qql-bar.qql-scrub > b { opacity: 1; }\n\n  .qql-ctrls {\n    position: absolute; z-index: 6; left: 0; right: 0; bottom: 16px;\n    display: flex; align-items: center; justify-content: center; gap: 40px;\n  }\n  .qql-ctrls button {\n    background: none; border: none; cursor: pointer; color: #e0e0e0;\n    padding: 8px; border-radius: 50%; line-height: 0;\n    transition: color .15s, background .15s, transform .15s; -webkit-app-region: no-drag;\n  }\n  .qql-ctrls button:hover { color: #fff; background: #ffffff16; }\n  .qql-ctrls button > svg { pointer-events: none; }   /* 点击永远落在 button 上 */\n  .qql-ctrls button:active { transform: scale(.93); }\n  .qql-ctrls .qql-play {\n    width: 64px; height: 64px; border-radius: 50%; background: #fff; color: #000;\n    display: grid; place-items: center;\n  }\n  .qql-ctrls .qql-on { color: #1ed760; }\n\n  .qql-volpop {\n    position: absolute; z-index: 20;\n    width: 62px; padding: 16px 0 12px; border-radius: 12px;\n    background: #1c1c1e; box-shadow: 0 16px 44px #000b;\n    display: none; flex-direction: column; align-items: center; gap: 10px;\n  }\n  .qql-volpop.qql-show { display: flex; }\n  .qql-volpop::after {\n    content: \"\"; position: absolute; bottom: -7px; left: 50%; margin-left: -7px;\n    width: 14px; height: 14px; background: #1c1c1e; transform: rotate(45deg);\n  }\n  .qql-voltrack {\n    position: relative; width: 6px; height: 150px; border-radius: 3px;\n    background: #ffffff2e; cursor: pointer;\n  }\n  .qql-voltrack > i {\n    position: absolute; left: 0; right: 0; bottom: 0; height: 70%;\n    background: #fff; border-radius: 3px;\n  }\n  .qql-voltrack > b {\n    position: absolute; left: 50%; width: 12px; height: 12px; margin-left: -6px;\n    border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #000a; bottom: 70%; margin-bottom: -6px;\n  }\n  .qql-volnum { font-size: 12px; color: #d0d0d0; font-variant-numeric: tabular-nums; }\n  .qql-volico { color: #8f8f8f; line-height: 0; }\n\n  .qql-msg { text-align: center; color: #8a8a8a; font-size: 13px; line-height: 1.9; padding: 60px 20px; }\n  \n/* ---------- 右上角浮动按钮 ---------- */\n.qql-fab {\n  position: fixed;\n  width: 32px;\n  height: 32px;\n  border-radius: 50%;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0;\n  background: rgba(0, 0, 0, .62);\n  border: 1px solid rgba(255, 255, 255, .16);\n  color: #fff;\n  cursor: pointer;\n  z-index: 2147482000;\n  opacity: 0;\n  transition: opacity .2s ease, background .15s ease, border-color .15s ease, transform .15s ease;\n  backdrop-filter: blur(8px);\n  -webkit-backdrop-filter: blur(8px);\n}\n.qql-fab svg { width: 22px; height: 22px; display: block; pointer-events: none; }\n.qql-fab:hover {\n  background: rgba(30, 215, 96, .92);\n  border-color: rgba(30, 215, 96, 1);\n  color: #0b0b0c;\n  transform: scale(1.08);\n}\n.qql-fab:active { transform: scale(.96); }\n/* 点了但找不到目标：抖一下提示 */\n@keyframes qql-fab-shake {\n  0%, 100% { transform: translateX(0); }\n  20% { transform: translateX(-3px); }\n  40% { transform: translateX(3px); }\n  60% { transform: translateX(-2px); }\n  80% { transform: translateX(2px); }\n}\n.qql-fab.qql-fab-nope {\n  border-color: rgba(255, 90, 90, .95) !important;\n  color: #ff6b6b !important;\n  animation: qql-fab-shake .42s ease;\n}\n/* ---------- 语言按钮 ---------- */\n.qql-lang {\n  position: absolute;\n  top: 362px;\n  right: 45px;\n  width: 42px;\n  height: 42px;\n  padding: 0;\n  border-radius: 50%;\n  border: none;\n  background: #1ed760;\n  color: #06240f;\n  font-size: 12px;\n  font-weight: 700;\n  cursor: pointer;\n  z-index: 8;\n  font-family: inherit;\n  -webkit-app-region: no-drag;\n  transition: background .15s ease, transform .15s ease;\n}\n.qql-lang:hover {\n  background: rgba(30, 215, 96, .9);\n  border-color: rgba(30, 215, 96, 1);\n  color: #0b0b0c;\n  transform: scale(1.05);\n}\n\n/* 阿拉伯语：译文行右对齐并从右往左 */\nbody.qql-rtl .qql-line .qql-t {\n  direction: rtl;\n  text-align: right;\n  unicode-bidi: plaintext;\n}\n/* ---------- 语言下拉 ---------- */\n.qql-langmenu {\n  position: absolute;\n  z-index: 9;\n  pointer-events: none;   /* 容器本身不吃点击，否则会盖住下面的按钮 */\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding-top: 50px;\n}\n.qql-langitem {\n  pointer-events: auto;\n  width: 42px;\n  height: 42px;\n  border-radius: 50%;\n  border: none;\n  padding: 0;\n  background: #000;\n  color: #fff;\n  font-size: 12px;\n  font-weight: 700;\n  font-family: inherit;\n  cursor: pointer;\n  display: grid;\n  place-items: center;\n  -webkit-app-region: no-drag;\n  transition: background .15s ease, color .15s ease;\n}\n.qql-langitem:hover,\n.qql-langitem.qql-on {\n  background: #1ed760;\n  color: #06240f;\n}\n\n/* ---------- 「译」按钮的交叉溶解 ---------- */\n.qql-trans { position: absolute; }\n.qql-trans-t { transition: opacity .18s ease; }\n.qql-trans-abs {\n  position: absolute;\n  inset: 0;\n  display: grid;\n  place-items: center;\n}\n/* 「译」不可用（目标语言 = 原文） */\n.qql-trans.qql-na {\n  background: rgba(255, 255, 255, .07) !important;\n  color: #5f5f5f !important;\n  cursor: default;\n  pointer-events: none;\n}";
 
   const styleEl = document.createElement('style');
   styleEl.textContent = css;
@@ -280,11 +298,36 @@
     colorsWrap.appendChild(b);
   });
 
+  let current = null;
+  let rendered = null;
+
+  /** 目标语言和原歌词语言相同时，没有译文可显示 */
+  function sameAsSource() {
+    if (!current) return false;
+    const src = current.srcLang || '';
+    return !!src && src === detectTargetLang();
+  }
+
+  function syncTransAvailability() {
+    const btn = document.querySelector('.qql-trans');
+    if (!btn) return;
+    const na = sameAsSource();
+    btn.classList.toggle('qql-na', na);
+    if (na) {
+      btn.classList.remove('qql-on');
+      document.body.classList.remove('qql-trans-on');
+    } else {
+      if (settings.showTrans) btn.classList.add('qql-on');
+      document.body.classList.toggle('qql-trans-on', !!settings.showTrans);
+    }
+  }
+
   function applySettings() {
     document.documentElement.style.setProperty('--qql-grad', `linear-gradient(90deg, ${settings.colors.join(',')})`);
     document.body.classList.toggle('qql-trans-on', settings.showTrans);
     $('.qql-trans').classList.toggle('qql-on', settings.showTrans);
     [...colorsWrap.children].forEach((el, i) => el.classList.toggle('qql-on', i === settings.colorIndex));
+    syncTransAvailability();
   }
   applySettings();
 
@@ -300,8 +343,23 @@
   const getImage = m => m && (m.image_url || m.image_xlarge_url || m.image_large_url || m.image_small_url || '');
 
   /* ================= 数据 ================= */
-  let current = null;
-  let rendered = null;
+
+  const MSG = {
+    zh: { loading: '正在加载歌词…', fail: '无法加载歌词', idle: '未在播放' },
+    en: { loading: 'Loading lyrics…', fail: 'Could not load lyrics', idle: 'Nothing is playing' },
+    ja: { loading: '歌詞を読み込み中…', fail: '歌詞を読み込めません', idle: '再生中ではありません' },
+    ko: { loading: '가사를 불러오는 중…', fail: '가사를 불러올 수 없습니다', idle: '재생 중이 아닙니다' },
+    ru: { loading: 'Загрузка текста…', fail: 'Не удалось загрузить текст', idle: 'Ничего не играет' },
+    es: { loading: 'Cargando letra…', fail: 'No se pudo cargar la letra', idle: 'No se está reproduciendo nada' },
+    fr: { loading: 'Chargement des paroles…', fail: 'Impossible de charger les paroles', idle: 'Aucune lecture en cours' },
+    ar: { loading: 'جارٍ تحميل الكلمات…', fail: 'تعذّر تحميل الكلمات', idle: 'لا شيء قيد التشغيل' },
+  };
+
+  function tr2(key) {
+    let code = 'en';
+    try { code = detectTargetLang(); } catch (e) {}
+    return (MSG[code] || MSG.en)[key] || MSG.en[key];
+  }
 
   function setMsg(text) {
     trackEl.innerHTML = `<div class="qql-msg">${text}</div>`;
@@ -338,12 +396,12 @@
       bgEl.style.backgroundImage = `url("${img}")`;
     }
 
-    if (!title) { setMsg('未在播放'); return; }
+    if (!title) { setMsg(tr2('idle')); return; }
 
     const cached = cacheGet(detectTargetLang() + ':' + uri);
     if (cached) {
       try {
-        const c = JSON.parse(cached);
+        const c = cached;   // cacheGet 已经解析过
         const nrm0 = s => (s || '').replace(/\s+/g, '').toLowerCase();
         const tN0 = nrm0(title);
         const usable0 = (c.lines || []).filter(ln => {
@@ -357,13 +415,13 @@
           buildLyrics();
           return;
         }
-        localStorage.removeItem(CACHE_PREFIX + uri);   // 坏缓存，丢掉重取
+        localStorage.removeItem(CACHE_PREFIX + detectTargetLang() + ':' + uri);   // 坏缓存，丢掉重取
       } catch (e) {
         localStorage.removeItem(CACHE_PREFIX + uri);
       }
     }
 
-    setMsg('正在加载歌词…');
+    setMsg(tr2('loading'));
     try {
       const targetLang = detectTargetLang();
       const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }) });
@@ -371,15 +429,15 @@
       // 服务端统一处理：网易云优先，失败自动退回 QQ
       const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2500).then(r => r.json());
       if (!data || !data.source || !(data.lines || []).length) {
-        setMsg('无法加载歌词');
+        setMsg(tr2('fail'));
         current = null;
         return;
       }
-      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans };
+      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans, srcLang: data.srcLang };
       cacheSet(detectTargetLang() + ':' + uri, current);
       buildLyrics();
     } catch (e) {
-      setMsg('无法加载歌词');
+      setMsg(tr2('fail'));
     }
   }
 
@@ -793,12 +851,13 @@
         trackEl.appendChild(el);
         rawItems.push(null);
       });
-      if (!rawItems.length) { setMsg('无法加载歌词'); return; }
+      if (!rawItems.length) { setMsg(tr2('fail')); return; }
       rendered = { items: [], lines, hasTrans, raw: true };
       return;
     }
 
     rendered = { items, lines, hasTrans };
+    syncTransAvailability();
     activeIdx = -99;
     autoOff = 0;
     manual = 0;
@@ -843,6 +902,21 @@
   let manual = 0;
   let manualUntil = 0;
   let rafId = 0;
+
+  /**
+   * 手动滚动的上下界：
+   * 上界 = 第一行不能被拖到超过它原本的位置（内容不能整体下移过多）
+   * 下界 = 最后一行最多上移到舞台高度的 66% 处
+   */
+  /**
+   * 滚动手动偏移的上下界（按内容坐标算，与当前滚动位置无关）：
+   * 上界：第一行刚好在舞台顶部
+   * 下界：最后一行刚好在舞台 66% 处
+   */
+  /** 手动滚动偏移（暂不限制范围） */
+  function clampManual() {
+    manual = Math.max(-3000, Math.min(3000, manual));
+  }
 
   function applyScroll() {
     trackEl.style.transform = `translateY(${-autoOff + manual}px)`;
@@ -1177,6 +1251,7 @@
     const code = detectTargetLang();
     const auto = !settings.targetLang || settings.targetLang === 'auto';
     langBtn.textContent = langLabel(code);
+    try { syncTransAvailability(); } catch (e) {}
     langBtn.title = (auto ? '自动跟随界面语言：' : '翻译为：') + (LANG_NAMES[code] || code) + '（点击选择）';
     document.body.classList.toggle('qql-rtl', code === 'ar');
     setTransLabel(code);
@@ -1195,6 +1270,7 @@
   }
 
   $('.qql-trans').addEventListener('click', () => {
+    if (document.querySelector('.qql-trans').classList.contains('qql-na')) return;
     settings.showTrans = !settings.showTrans;
     saveSettings();
     applySettings();
@@ -1308,6 +1384,7 @@
     if (!rendered) return;   // 没有歌词时不允许滚动
     manual -= e.deltaY;
     manual = Math.max(-3000, Math.min(3000, manual));
+    clampManual();
     manualUntil = performance.now() + 4000;
     trackEl.style.transition = 'none';
     applyScroll();
@@ -1334,6 +1411,7 @@
     moved = Math.abs(e.clientY - dragStartY);
     manual = dragStartManual + (e.clientY - dragStartY);
     manual = Math.max(-3000, Math.min(3000, manual));
+    clampManual();
     manualUntil = performance.now() + 4000;
     applyScroll();
   });

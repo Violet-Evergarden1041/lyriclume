@@ -28,7 +28,7 @@ function isCredit(text) {
 export async function searchNetease(keyword, limit = 10) {
   const url = 'https://music.163.com/api/search/get/web?csrf_token=&type=1&offset=0&total=true'
     + '&limit=' + limit + '&s=' + encodeURIComponent(keyword);
-  const res = await fetch(url, { headers: HDR });
+  const res = await fetch(url, { headers: HDR, signal: AbortSignal.timeout(4500) });
   if (!res.ok) throw new Error('netease search HTTP ' + res.status);
   const j = await res.json();
   const list = (j && j.result && j.result.songs) || [];
@@ -79,7 +79,7 @@ function toTokens(text, startMs, endMs) {
 
 export async function getNeteaseLyrics(id) {
   const url = 'https://music.163.com/api/song/lyric?id=' + encodeURIComponent(id) + '&lv=-1&kv=-1&tv=-1';
-  const res = await fetch(url, { headers: HDR });
+  const res = await fetch(url, { headers: HDR, signal: AbortSignal.timeout(4500) });
   if (!res.ok) throw new Error('netease lyric HTTP ' + res.status);
   const j = await res.json();
 
