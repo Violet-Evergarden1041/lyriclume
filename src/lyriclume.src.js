@@ -12,7 +12,33 @@
 
   const PROXY = 'http://127.0.0.1:8787';
   const LS_KEY = 'qql.settings.v3';
-  const CACHE_PREFIX = 'qql.lyric2.';
+  const CACHE_PREFIX = 'qql.lyric3.';
+
+  /* ---------- 目标语言 ---------- */
+  const LANGS = [
+    ['zh', '中'], ['en', 'EN'], ['ja', '日'], ['ko', '한'], ['ru', 'РУ'], ['es', 'ES'], ['fr', 'FR'], ['ar', 'عر'],
+  ];
+
+  function detectTargetLang() {
+    if (settings.targetLang && settings.targetLang !== 'auto') return settings.targetLang;
+    let loc = '';
+    try { loc = (Spicetify.Platform.Session && Spicetify.Platform.Session.locale) || ''; } catch (e) {}
+    if (!loc) { try { loc = navigator.language || ''; } catch (e) {} }
+    const s = String(loc).toLowerCase();
+    if (s.startsWith('zh')) return 'zh';
+    if (s.startsWith('ja')) return 'ja';
+    if (s.startsWith('ko')) return 'ko';
+    if (s.startsWith('ru')) return 'ru';
+    if (s.startsWith('es')) return 'es';
+    if (s.startsWith('fr')) return 'fr';
+    if (s.startsWith('ar')) return 'ar';
+    return 'en';
+  }
+
+  function langLabel(code) {
+    const hit = LANGS.find(x => x[0] === code);
+    return hit ? hit[1] : code.toUpperCase();
+  }
 
   /* ---------- 歌词缓存管理 ----------
    * localStorage 只有 5~10MB，一首歌大约 10~25KB，
@@ -101,7 +127,7 @@
   ];
 
   const settings = Object.assign(
-    { showTrans: true, colors: PRESETS[0].slice(), offset: 0, colorIndex: 0 },
+    { showTrans: true, targetLang: 'auto', colors: PRESETS[0].slice(), offset: 0, colorIndex: 0 },
     JSON.parse(localStorage.getItem(LS_KEY) || '{}')
   );
   const saveSettings = () => localStorage.setItem(LS_KEY, JSON.stringify(settings));
@@ -133,6 +159,7 @@
 
     <button class="qql-collapse" title="收起歌词（Esc）">${ICON.collapse}</button>
     <button class="qql-trans" title="显示/隐藏翻译">译</button>
+    <button class="qql-lang" title="切换翻译语言">中</button>
 
     <div class="qql-colors"></div>
 
@@ -312,7 +339,7 @@
 
     if (!title) { setMsg('未在播放'); return; }
 
-    const cached = cacheGet(uri);
+    const cached = cacheGet(detectTargetLang() + ':' + uri);
     if (cached) {
       try {
         const c = JSON.parse(cached);
@@ -337,7 +364,9 @@
 
     setMsg('正在加载歌词…');
     try {
+      const targetLang = detectTargetLang();
       const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }) });
+      if (targetLang && targetLang !== 'zh') q.set('to', targetLang);
       // 服务端统一处理：网易云优先，失败自动退回 QQ
       const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2500).then(r => r.json());
       if (!data || !data.source || !(data.lines || []).length) {
@@ -346,7 +375,7 @@
         return;
       }
       current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans };
-      cacheSet(uri, current);
+      cacheSet(detectTargetLang() + ':' + uri, current);
       buildLyrics();
     } catch (e) {
       setMsg('无法加载歌词');
@@ -403,13 +432,15 @@
 
     for (const t of list) {
       if (prefetching.has(t.uri)) continue;
-      if (cacheHas(t.uri)) continue;
+      if (cacheHas(detectTargetLang() + ':' + t.uri)) continue;
       prefetching.add(t.uri);
       try {
         const q = new URLSearchParams({ track: JSON.stringify({ title: t.title, artist: t.artist, durationMs: t.durationMs }) });
+        const tl = detectTargetLang();
+        if (tl && tl !== 'zh') q.set('to', tl);
         const data = await fetchRetry(`${PROXY}/resolve?${q}`, 1, 800).then(r => r.json());
         if (data && data.source && (data.lines || []).length) {
-          cacheSet(t.uri, { lines: data.lines, source: data.source, hasTrans: data.hasTrans });
+          cacheSet(detectTargetLang() + ':' + t.uri, { lines: data.lines, source: data.source, hasTrans: data.hasTrans });
         }
       } catch (e) { /* 单首失败不影响其他 */ }
       prefetching.delete(t.uri);
@@ -972,6 +1003,34 @@
   $('.qql-collapse').addEventListener('click', close);
 
   /* ================= 交互 ================= */
+  /* ---- 语言切换 ---- */
+  const langBtn = $('.qql-lang');
+  function refreshLangBtn() {
+    if (!langBtn) return;
+    const code = detectTargetLang();
+    const auto = !settings.targetLang || settings.targetLang === 'auto';
+    langBtn.textContent = langLabel(code);
+    langBtn.title = auto
+      ? '自动跟随语言：' + langLabel(code) + '（点一下切换）'
+      : '翻译为：' + langLabel(code) + '（点一下切换）';
+    document.body.classList.toggle('qql-rtl', code === 'ar');
+  }
+
+  if (langBtn) {
+    langBtn.addEventListener('click', () => {
+      const order = ['auto', 'zh', 'en', 'ja', 'ko', 'ru', 'es', 'fr', 'ar'];
+      const cur = order.indexOf(settings.targetLang || 'auto');
+      settings.targetLang = order[(cur + 1) % order.length];
+      saveSettings();
+      refreshLangBtn();
+      current = null;
+      rendered = null;
+      const item = Spicetify.Player.data && Spicetify.Player.data.item;
+      if (item) loadForTrack(item);
+    });
+    refreshLangBtn();
+  }
+
   $('.qql-trans').addEventListener('click', () => {
     settings.showTrans = !settings.showTrans;
     saveSettings();

@@ -246,3 +246,34 @@
   color: #ff6b6b !important;
   animation: qql-fab-shake .42s ease;
 }
+/* ---------- 语言按钮 ---------- */
+.qql-lang {
+  position: fixed;
+  top: 30px;
+  right: 78px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, .18);
+  background: rgba(0, 0, 0, .45);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  z-index: 6;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.qql-lang:hover {
+  background: rgba(30, 215, 96, .9);
+  border-color: rgba(30, 215, 96, 1);
+  color: #0b0b0c;
+  transform: scale(1.05);
+}
+
+/* 阿拉伯语：译文行右对齐并从右往左 */
+body.qql-rtl .qql-line .qql-t {
+  direction: rtl;
+  text-align: right;
+  unicode-bidi: plaintext;
+}

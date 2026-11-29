@@ -6,6 +6,7 @@
 import http from 'node:http';
 import { searchSongs, getSongLyrics, matchTrack } from './qq.mjs';
 import { matchNetease, getNeteaseLyrics } from './netease.mjs';
+import { translateLines, detectLang } from './translate.mjs';
 
 const PORT = 8787;
 const HOST = '127.0.0.1';
@@ -24,6 +25,29 @@ function json(res, code, data) {
     'Cache-Control': 'no-store',
   });
   res.end(body);
+}
+
+/* 匹配结果缓存，避免 /match 和 /resolve 各打一遍源站 */
+async function cachedMatch(track) {
+  const k = 'm:' + (track.title || '') + '|' + (track.artist || '') + '|' + (track.durationMs || 0);
+  if (cache.has(k)) return cache.get(k);
+  const m = await matchTrack(track);
+  if (m && m.best) {
+    if (cache.size > CACHE_MAX) cache.clear();
+    cache.set(k, m);
+  }
+  return m;
+}
+
+async function cachedNeteaseMatch(track) {
+  const k = 'nm:' + (track.title || '') + '|' + (track.artist || '') + '|' + (track.durationMs || 0);
+  if (cache.has(k)) return cache.get(k);
+  const m = await matchNetease(track);
+  if (m && m.best) {
+    if (cache.size > CACHE_MAX) cache.clear();
+    cache.set(k, m);
+  }
+  return m;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -69,8 +93,8 @@ const server = http.createServer(async (req, res) => {
       const track = JSON.parse(u.searchParams.get('track') || '{}');
       const key = 'm:' + (track.title || '') + '|' + (track.artist || '') + '|' + (track.durationMs || 0);
       if (cache.has(key)) return json(res, 200, cache.get(key));
-      const m = await matchTrack(track);
-      if (m && m.best) {          // 只缓存成功结果，失败的下次还要重试
+      const m = await cachedMatch(track);
+      if (m && m.best) {
         if (cache.size > CACHE_MAX) cache.clear();
         cache.set(key, m);
       }
@@ -78,10 +102,13 @@ const server = http.createServer(async (req, res) => {
     }
 
     /* 统一入口：网易云优先，失败再退回 QQ；两边都拿不到就返回空 */
+/* 统一入口：网易云优先，失败再退回 QQ；两边都拿不到就返回空 */
     if (u.pathname === '/resolve') {
       const track = JSON.parse(u.searchParams.get('track') || '{}');
+      const to = (u.searchParams.get('to') || '').trim().toLowerCase();
       const key = 'r:' + (track.title || '') + '|' + (track.artist || '') + '|' + (track.durationMs || 0);
-      if (cache.has(key)) return json(res, 200, cache.get(key));
+      const tkey = to ? key + '|' + to : key;
+      if (cache.has(tkey)) return json(res, 200, cache.get(tkey));
 
       const usable = lines => (lines || []).filter(l => {
         const txt = (l.tokens || []).map(t => t.w).join('').trim();
@@ -92,9 +119,11 @@ const server = http.createServer(async (req, res) => {
 
       // 1) 网易云
       try {
-        const m = await matchNetease(track);
+        const m = await cachedNeteaseMatch(track);
         if (m && m.best) {
+          let ci = 0;
           for (const c of (m.candidates || []).slice(0, 3)) {
+            if (ci++ > 0) await new Promise(r => setTimeout(r, 700));
             try {
               const d = await getNeteaseLyrics(c.id);
               if (usable(d.lines).length >= 3) {
@@ -109,8 +138,10 @@ const server = http.createServer(async (req, res) => {
       // 2) QQ 音乐兜底
       if (!out.source) {
         try {
-          const m = await matchTrack(track);
+          const m = await cachedMatch(track);
+          let cj = 0;
           for (const c of ((m && m.candidates) || []).slice(0, 3)) {
+            if (cj++ > 0) await new Promise(r => setTimeout(r, 700));
             try {
               const d = await getSongLyrics(c.songmid, c.songid);
               if (usable(d.lines).length >= 3) {
@@ -122,10 +153,50 @@ const server = http.createServer(async (req, res) => {
         } catch (e) { /* QQ 也不可用 */ }
       }
 
-      if (out.source) {
-        if (cache.size > CACHE_MAX) cache.clear();
-        cache.set(key, out);
+      // 源站限流是间歇性的，失败后再试两次
+      if (!out.source) {
+        for (const wait of [1200, 3000]) {
+        if (out.source) break;
+        await new Promise(r => setTimeout(r, wait));
+        try {
+          const m2 = await cachedMatch(track);
+          for (const c of ((m2 && m2.candidates) || []).slice(0, 2)) {
+            try {
+              const d2 = await getSongLyrics(c.songmid, c.songid);
+              if (usable(d2.lines).length >= 3) {
+                out = { source: 'qq', lines: d2.lines, hasTrans: true, match: c };
+                break;
+              }
+            } catch (e) { /* 再换一个 */ }
+          }
+        } catch (e) { /* 还是失败就算了 */ }
+        }
       }
+
+      if (!out.source) return json(res, 200, out);
+
+      // 目标语言：不传或中文 = 用平台自带译文
+      if (to) {
+        const texts = out.lines.map(l => (l.tokens || []).map(t => t.w).join(''));
+        const srcLang = detectLang(texts);
+        const hasHuman = out.lines.filter(l => l.tr && l.tr.trim()).length;
+        const needMachine = to !== 'zh' || hasHuman < out.lines.length * 0.3;
+        if (to !== srcLang && needMachine) {
+          try {
+            const r = await translateLines(texts, to);
+            if (r.provider) {
+              out.lines = out.lines.map((l, i) => Object.assign({}, l, { tr: r.texts[i] || '' }));
+              out.translatedTo = to;
+              out.translator = r.provider;
+            }
+          } catch (e) { /* 翻译失败就保留平台译文 */ }
+        }
+      }
+
+      if (cache.size > CACHE_MAX) cache.clear();
+      // 原文结果总是缓存；语言版只有翻译成功才缓存，否则下次还要重试
+      if (tkey === key) cache.set(key, out);
+      else if (out.translator) cache.set(tkey, out);
       return json(res, 200, out);
     }
 
