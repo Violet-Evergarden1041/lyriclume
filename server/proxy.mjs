@@ -175,10 +175,14 @@ const server = http.createServer(async (req, res) => {
 
       if (!out.source) return json(res, 200, out);
 
+      // 源语言：给前端判断「目标语言 = 原文语言」用
+      const allTexts = out.lines.map(l => (l.tokens || []).map(t => t.w).join(''));
+      out.srcLang = detectLang(allTexts);
+
       // 目标语言：不传或中文 = 用平台自带译文
       if (to) {
-        const texts = out.lines.map(l => (l.tokens || []).map(t => t.w).join(''));
-        const srcLang = detectLang(texts);
+        const texts = allTexts;
+        const srcLang = out.srcLang;
         const hasHuman = out.lines.filter(l => l.tr && l.tr.trim()).length;
         const needMachine = to !== 'zh' || hasHuman < out.lines.length * 0.3;
         if (to !== srcLang && needMachine) {

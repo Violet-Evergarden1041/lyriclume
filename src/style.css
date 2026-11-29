@@ -1,7 +1,7 @@
 
   /* 播放栏入口：扁平长椭圆「译光」 */
   .qql-pillbar {
-    position: absolute; left: 220px; top: 50%; transform: translateY(-50%);
+    position: fixed; left: 220px; top: 50%;
     height: 31px; padding: 0 16px; margin: 0; gap: 0;
     border-radius: 16px; border: 1.5px solid rgba(30,215,96,.85);
     background: #121214; color: #1ed760;
@@ -11,7 +11,7 @@
     -webkit-app-region: no-drag;
     transition: background .18s, transform .18s, border-color .18s;
   }
-  .qql-pillbar:hover { background: rgba(30,215,96,.16); border-color: #1ed760; transform: translateY(-50%) scale(1.03); }
+  .qql-pillbar:hover { background: rgba(30,215,96,.16); border-color: #1ed760; transform: scale(1.03); }
 
   .qql-root {
     position: fixed !important; inset: 0 !important; z-index: 9999 !important;
@@ -321,4 +321,11 @@ body.qql-rtl .qql-line .qql-t {
   inset: 0;
   display: grid;
   place-items: center;
+}
+/* 「译」不可用（目标语言 = 原文） */
+.qql-trans.qql-na {
+  background: rgba(255, 255, 255, .07) !important;
+  color: #5f5f5f !important;
+  cursor: default;
+  pointer-events: none;
 }

@@ -19,6 +19,19 @@
     ['zh', '中'], ['en', 'EN'], ['ja', '日'], ['ko', '한'], ['ru', 'РУ'], ['es', 'ES'], ['fr', 'FR'], ['ar', 'عر'],
   ];
 
+  function osLang() {
+    let s = '';
+    try { s = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase(); } catch (e) {}
+    if (s.startsWith('zh')) return 'zh';
+    if (s.startsWith('ja')) return 'ja';
+    if (s.startsWith('ko')) return 'ko';
+    if (s.startsWith('ru')) return 'ru';
+    if (s.startsWith('es')) return 'es';
+    if (s.startsWith('fr')) return 'fr';
+    if (s.startsWith('ar')) return 'ar';
+    return 'en';
+  }
+
   function detectTargetLang() {
     if (settings.targetLang && settings.targetLang !== 'auto') return settings.targetLang;
     let loc = '';
@@ -130,6 +143,10 @@
     { showTrans: true, targetLang: 'auto', colors: PRESETS[0].slice(), offset: 0, colorIndex: 0 },
     JSON.parse(localStorage.getItem(LS_KEY) || '{}')
   );
+  if (!settings.targetLang) {
+    settings.targetLang = osLang();
+    try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
   const saveSettings = () => localStorage.setItem(LS_KEY, JSON.stringify(settings));
 
   const css = __QQL_CSS__;
@@ -224,19 +241,18 @@
       return;
     }
 
+    // 挂到 body 上，绝不插进播放栏的 React 子树（插进去会让播放栏不更新）
     if (!barPill) barPill = makeEntry();
-    if (getComputedStyle(left).position === 'static') left.style.position = 'relative';
-    if (barPill.parentElement !== left) left.appendChild(barPill);
+    if (barPill.parentElement !== document.body) document.body.appendChild(barPill);
 
     // 锚点：正在播放组件的最后一个子元素（通常是勾选按钮）
     const widget = left.querySelector('[data-testid="now-playing-widget-v2"]');
     const kids = widget ? [...widget.children] : [];
     const anchor = kids.length ? kids[kids.length - 1] : null;
     if (anchor) {
-      const lr = left.getBoundingClientRect();
       const ar = anchor.getBoundingClientRect();
-      barPill.style.left = Math.round(ar.right - lr.left + 12) + 'px';
-      barPill.style.right = 'auto';
+      barPill.style.left = Math.round(ar.right + 12) + 'px';
+      barPill.style.top = Math.round(ar.top + ar.height / 2 - 15) + 'px';
     }
     barPill.style.display = '';
   }
@@ -280,11 +296,32 @@
     colorsWrap.appendChild(b);
   });
 
+  function sameAsSource() {
+    if (!current) return false;
+    const src = current.srcLang || '';
+    return !!src && src === detectTargetLang();
+  }
+
+  function syncTransAvailability() {
+    const btn = document.querySelector('.qql-trans');
+    if (!btn) return;
+    const na = sameAsSource();
+    btn.classList.toggle('qql-na', na);
+    if (na) {
+      btn.classList.remove('qql-on');
+      document.body.classList.remove('qql-trans-on');
+    } else {
+      if (settings.showTrans) btn.classList.add('qql-on');
+      document.body.classList.toggle('qql-trans-on', !!settings.showTrans);
+    }
+  }
+
   function applySettings() {
     document.documentElement.style.setProperty('--qql-grad', `linear-gradient(90deg, ${settings.colors.join(',')})`);
     document.body.classList.toggle('qql-trans-on', settings.showTrans);
     $('.qql-trans').classList.toggle('qql-on', settings.showTrans);
     [...colorsWrap.children].forEach((el, i) => el.classList.toggle('qql-on', i === settings.colorIndex));
+    try { syncTransAvailability(); } catch (e) {}
   }
   applySettings();
 
@@ -300,8 +337,25 @@
   const getImage = m => m && (m.image_url || m.image_xlarge_url || m.image_large_url || m.image_small_url || '');
 
   /* ================= 数据 ================= */
-  let current = null;
-  let rendered = null;
+  var current = null;
+  var rendered = null;
+
+  const MSG = {
+    zh: { loading: '正在加载歌词…', fail: '无法加载歌词', idle: '未在播放' },
+    en: { loading: 'Loading lyrics…', fail: 'Could not load lyrics', idle: 'Nothing is playing' },
+    ja: { loading: '歌詞を読み込み中…', fail: '歌詞を読み込めません', idle: '再生中ではありません' },
+    ko: { loading: '가사를 불러오는 중…', fail: '가사를 불러올 수 없습니다', idle: '재생 중이 아닙니다' },
+    ru: { loading: 'Загрузка текста…', fail: 'Не удалось загрузить текст', idle: 'Ничего не играет' },
+    es: { loading: 'Cargando letra…', fail: 'No se pudo cargar la letra', idle: 'No se está reproduciendo nada' },
+    fr: { loading: 'Chargement des paroles…', fail: 'Impossible de charger les paroles', idle: 'Aucune lecture en cours' },
+    ar: { loading: 'جارٍ تحميل الكلمات…', fail: 'تعذّر تحميل الكلمات', idle: 'لا شيء قيد التشغيل' },
+  };
+
+  function tr2(key) {
+    let code = 'en';
+    try { code = detectTargetLang(); } catch (e) {}
+    return (MSG[code] || MSG.en)[key] || MSG.en[key];
+  }
 
   function setMsg(text) {
     trackEl.innerHTML = `<div class="qql-msg">${text}</div>`;
@@ -338,12 +392,12 @@
       bgEl.style.backgroundImage = `url("${img}")`;
     }
 
-    if (!title) { setMsg('未在播放'); return; }
+    if (!title) { setMsg(tr2('idle')); return; }
 
     const cached = cacheGet(detectTargetLang() + ':' + uri);
     if (cached) {
       try {
-        const c = cached;   // cacheGet 已解析
+        const c = JSON.parse(cached);
         const nrm0 = s => (s || '').replace(/\s+/g, '').toLowerCase();
         const tN0 = nrm0(title);
         const usable0 = (c.lines || []).filter(ln => {
@@ -363,7 +417,7 @@
       }
     }
 
-    setMsg('正在加载歌词…');
+    setMsg(tr2('loading'));
     try {
       const targetLang = detectTargetLang();
       const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }) });
@@ -371,15 +425,15 @@
       // 服务端统一处理：网易云优先，失败自动退回 QQ
       const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2500).then(r => r.json());
       if (!data || !data.source || !(data.lines || []).length) {
-        setMsg('无法加载歌词');
+        setMsg(tr2('fail'));
         current = null;
         return;
       }
-      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans };
+      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans, srcLang: data.srcLang };
       cacheSet(detectTargetLang() + ':' + uri, current);
       buildLyrics();
     } catch (e) {
-      setMsg('无法加载歌词');
+      setMsg(tr2('fail'));
     }
   }
 
@@ -392,6 +446,7 @@
   const PREFETCH_MIN = 5;
   let prefetchDepth = PREFETCH_START;
   let prefetchSatisfied = 0;
+  let lastContextUri = '';
 
   function currentContextUri() {
     try {
@@ -793,12 +848,13 @@
         trackEl.appendChild(el);
         rawItems.push(null);
       });
-      if (!rawItems.length) { setMsg('无法加载歌词'); return; }
+      if (!rawItems.length) { setMsg(tr2('fail')); return; }
       rendered = { items: [], lines, hasTrans, raw: true };
       return;
     }
 
     rendered = { items, lines, hasTrans };
+    try { syncTransAvailability(); } catch (e) {}
     activeIdx = -99;
     autoOff = 0;
     manual = 0;
@@ -1177,6 +1233,7 @@
     const code = detectTargetLang();
     const auto = !settings.targetLang || settings.targetLang === 'auto';
     langBtn.textContent = langLabel(code);
+    try { syncTransAvailability(); } catch (e) {}
     langBtn.title = (auto ? '自动跟随界面语言：' : '翻译为：') + (LANG_NAMES[code] || code) + '（点击选择）';
     document.body.classList.toggle('qql-rtl', code === 'ar');
     setTransLabel(code);
@@ -1195,6 +1252,7 @@
   }
 
   $('.qql-trans').addEventListener('click', () => {
+    if (document.querySelector('.qql-trans').classList.contains('qql-na')) return;
     settings.showTrans = !settings.showTrans;
     saveSettings();
     applySettings();
