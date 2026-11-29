@@ -19,20 +19,6 @@
     ['zh', '中'], ['en', 'EN'], ['ja', '日'], ['ko', '한'], ['ru', 'РУ'], ['es', 'ES'], ['fr', 'FR'], ['ar', 'عر'],
   ];
 
-  /** 从系统/浏览器语言推断一个默认目标语言 */
-  function osLang() {
-    let s = '';
-    try { s = String(navigator.languages && navigator.languages[0] || navigator.language || '').toLowerCase(); } catch (e) {}
-    if (s.startsWith('zh')) return 'zh';
-    if (s.startsWith('ja')) return 'ja';
-    if (s.startsWith('ko')) return 'ko';
-    if (s.startsWith('ru')) return 'ru';
-    if (s.startsWith('es')) return 'es';
-    if (s.startsWith('fr')) return 'fr';
-    if (s.startsWith('ar')) return 'ar';
-    return 'en';
-  }
-
   function detectTargetLang() {
     if (settings.targetLang && settings.targetLang !== 'auto') return settings.targetLang;
     let loc = '';
@@ -144,10 +130,6 @@
     { showTrans: true, targetLang: 'auto', colors: PRESETS[0].slice(), offset: 0, colorIndex: 0 },
     JSON.parse(localStorage.getItem(LS_KEY) || '{}')
   );
-  if (!settings.targetLang) {
-    settings.targetLang = osLang();
-    try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch (e) {}
-  }
   const saveSettings = () => localStorage.setItem(LS_KEY, JSON.stringify(settings));
 
   const css = __QQL_CSS__;
@@ -298,36 +280,11 @@
     colorsWrap.appendChild(b);
   });
 
-  let current = null;
-  let rendered = null;
-
-  /** 目标语言和原歌词语言相同时，没有译文可显示 */
-  function sameAsSource() {
-    if (!current) return false;
-    const src = current.srcLang || '';
-    return !!src && src === detectTargetLang();
-  }
-
-  function syncTransAvailability() {
-    const btn = document.querySelector('.qql-trans');
-    if (!btn) return;
-    const na = sameAsSource();
-    btn.classList.toggle('qql-na', na);
-    if (na) {
-      btn.classList.remove('qql-on');
-      document.body.classList.remove('qql-trans-on');
-    } else {
-      if (settings.showTrans) btn.classList.add('qql-on');
-      document.body.classList.toggle('qql-trans-on', !!settings.showTrans);
-    }
-  }
-
   function applySettings() {
     document.documentElement.style.setProperty('--qql-grad', `linear-gradient(90deg, ${settings.colors.join(',')})`);
     document.body.classList.toggle('qql-trans-on', settings.showTrans);
     $('.qql-trans').classList.toggle('qql-on', settings.showTrans);
     [...colorsWrap.children].forEach((el, i) => el.classList.toggle('qql-on', i === settings.colorIndex));
-    syncTransAvailability();
   }
   applySettings();
 
@@ -343,23 +300,8 @@
   const getImage = m => m && (m.image_url || m.image_xlarge_url || m.image_large_url || m.image_small_url || '');
 
   /* ================= 数据 ================= */
-
-  const MSG = {
-    zh: { loading: '正在加载歌词…', fail: '无法加载歌词', idle: '未在播放' },
-    en: { loading: 'Loading lyrics…', fail: 'Could not load lyrics', idle: 'Nothing is playing' },
-    ja: { loading: '歌詞を読み込み中…', fail: '歌詞を読み込めません', idle: '再生中ではありません' },
-    ko: { loading: '가사를 불러오는 중…', fail: '가사를 불러올 수 없습니다', idle: '재생 중이 아닙니다' },
-    ru: { loading: 'Загрузка текста…', fail: 'Не удалось загрузить текст', idle: 'Ничего не играет' },
-    es: { loading: 'Cargando letra…', fail: 'No se pudo cargar la letra', idle: 'No se está reproduciendo nada' },
-    fr: { loading: 'Chargement des paroles…', fail: 'Impossible de charger les paroles', idle: 'Aucune lecture en cours' },
-    ar: { loading: 'جارٍ تحميل الكلمات…', fail: 'تعذّر تحميل الكلمات', idle: 'لا شيء قيد التشغيل' },
-  };
-
-  function tr2(key) {
-    let code = 'en';
-    try { code = detectTargetLang(); } catch (e) {}
-    return (MSG[code] || MSG.en)[key] || MSG.en[key];
-  }
+  let current = null;
+  let rendered = null;
 
   function setMsg(text) {
     trackEl.innerHTML = `<div class="qql-msg">${text}</div>`;
@@ -396,12 +338,12 @@
       bgEl.style.backgroundImage = `url("${img}")`;
     }
 
-    if (!title) { setMsg(tr2('idle')); return; }
+    if (!title) { setMsg('未在播放'); return; }
 
     const cached = cacheGet(detectTargetLang() + ':' + uri);
     if (cached) {
       try {
-        const c = cached;   // cacheGet 已经解析过
+        const c = cached;   // cacheGet 已解析
         const nrm0 = s => (s || '').replace(/\s+/g, '').toLowerCase();
         const tN0 = nrm0(title);
         const usable0 = (c.lines || []).filter(ln => {
@@ -415,13 +357,13 @@
           buildLyrics();
           return;
         }
-        localStorage.removeItem(CACHE_PREFIX + detectTargetLang() + ':' + uri);   // 坏缓存，丢掉重取
+        localStorage.removeItem(CACHE_PREFIX + uri);   // 坏缓存，丢掉重取
       } catch (e) {
         localStorage.removeItem(CACHE_PREFIX + uri);
       }
     }
 
-    setMsg(tr2('loading'));
+    setMsg('正在加载歌词…');
     try {
       const targetLang = detectTargetLang();
       const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }) });
@@ -429,15 +371,15 @@
       // 服务端统一处理：网易云优先，失败自动退回 QQ
       const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2500).then(r => r.json());
       if (!data || !data.source || !(data.lines || []).length) {
-        setMsg(tr2('fail'));
+        setMsg('无法加载歌词');
         current = null;
         return;
       }
-      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans, srcLang: data.srcLang };
+      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans };
       cacheSet(detectTargetLang() + ':' + uri, current);
       buildLyrics();
     } catch (e) {
-      setMsg(tr2('fail'));
+      setMsg('无法加载歌词');
     }
   }
 
@@ -851,13 +793,12 @@
         trackEl.appendChild(el);
         rawItems.push(null);
       });
-      if (!rawItems.length) { setMsg(tr2('fail')); return; }
+      if (!rawItems.length) { setMsg('无法加载歌词'); return; }
       rendered = { items: [], lines, hasTrans, raw: true };
       return;
     }
 
     rendered = { items, lines, hasTrans };
-    syncTransAvailability();
     activeIdx = -99;
     autoOff = 0;
     manual = 0;
@@ -902,31 +843,6 @@
   let manual = 0;
   let manualUntil = 0;
   let rafId = 0;
-
-  /**
-   * 手动滚动的上下界：
-   * 上界 = 第一行不能被拖到超过它原本的位置（内容不能整体下移过多）
-   * 下界 = 最后一行最多上移到舞台高度的 66% 处
-   */
-  /**
-   * 滚动手动偏移的上下界（按内容坐标算，与当前滚动位置无关）：
-   * 上界：第一行刚好在舞台顶部
-   * 下界：最后一行刚好在舞台 66% 处
-   */
-  /** 手动滚动偏移（暂不限制范围） */
-/**
-   * 滚动端点：
-   *   向上最多滑到「第一行停在舞台 19% 高度处」（图一的样子）
-   *   向下最多滑到「最后一行停在舞台 53% 高度处」（图二的样子）
-   * 用「当前元素位置 - manual」反推 manual=0 时的位置，从而得到 manual 的上下界，
-   * 这样随播放自动滚动时也会持续生效。
-   */
-  const TOP_RATIO = 0.19;
-  const BOTTOM_RATIO = 0.53;
-
-  function clampManual() {
-    manual = Math.max(-3000, Math.min(3000, manual));
-  }
 
   function applyScroll() {
     trackEl.style.transform = `translateY(${-autoOff + manual}px)`;
@@ -1261,7 +1177,6 @@
     const code = detectTargetLang();
     const auto = !settings.targetLang || settings.targetLang === 'auto';
     langBtn.textContent = langLabel(code);
-    try { syncTransAvailability(); } catch (e) {}
     langBtn.title = (auto ? '自动跟随界面语言：' : '翻译为：') + (LANG_NAMES[code] || code) + '（点击选择）';
     document.body.classList.toggle('qql-rtl', code === 'ar');
     setTransLabel(code);
@@ -1280,7 +1195,6 @@
   }
 
   $('.qql-trans').addEventListener('click', () => {
-    if (document.querySelector('.qql-trans').classList.contains('qql-na')) return;
     settings.showTrans = !settings.showTrans;
     saveSettings();
     applySettings();
@@ -1393,7 +1307,7 @@
     e.preventDefault();
     if (!rendered) return;   // 没有歌词时不允许滚动
     manual -= e.deltaY;
-    clampManual();
+    manual = Math.max(-3000, Math.min(3000, manual));
     manualUntil = performance.now() + 4000;
     trackEl.style.transition = 'none';
     applyScroll();
@@ -1419,7 +1333,7 @@
     if (!dragging) return;
     moved = Math.abs(e.clientY - dragStartY);
     manual = dragStartManual + (e.clientY - dragStartY);
-    clampManual();
+    manual = Math.max(-3000, Math.min(3000, manual));
     manualUntil = performance.now() + 4000;
     applyScroll();
   });
