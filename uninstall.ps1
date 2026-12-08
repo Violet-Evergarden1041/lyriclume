@@ -11,11 +11,14 @@ $ExtName    = 'lyriclume.js'
 
 Write-Host "`n  LyricLume 卸载  `n" -ForegroundColor White
 
-# 1. 停掉代理
+# 1. 停掉守护脚本与代理
+$watchers = Get-CimInstance Win32_Process -Filter "Name='wscript.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -like '*LyricLume*start-hidden.vbs*' }
+foreach ($w in $watchers) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
 $procs = Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -like '*LyricLume*proxy.mjs*' }
 foreach ($p in $procs) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue }
-if ($procs) { Write-Host "  OK  已停止代理进程" -ForegroundColor Green }
+if ($watchers -or $procs) { Write-Host "  OK  已停止后台守护与代理进程" -ForegroundColor Green }
 
 # 2. 删除自启快捷方式
 $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'LyricLume Proxy.lnk'
