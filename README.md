@@ -172,7 +172,17 @@ spicetify apply          # 小版本更新一般只需要这条
 
 > 改过扩展代码后也要 `spicetify apply`：Spicetify 是把扩展**复制**进应用目录的，只改源文件不会生效，而且加载有缓存，必须强刷。
 
-### 一劳永逸：关掉 Spotify 自动更新
+### 一键修复与防更新助手（推荐）
+
+不想敲命令行的话，可以直接在 [Releases 页面](https://github.com/Violet-Evergarden1041/lyriclume/releases/latest) 下载 **`LyricLume-Helper.exe`**（独立小工具，仅 ~20 KB，源码开源在 `tools/helper/LyricLumeHelper.cs`）：
+
+- **一键修复插件**：自动关闭 Spotify → 重打 `spicetify backup apply` 补丁 → 拉起本地代理 → 重启 Spotify
+- **锁定 / 解锁 Spotify 自动更新**：通过锁定 `%LOCALAPPDATA%\Spotify\Update` 目录权限拦截静默更新（兼容新版 Spotify `1.3.13+`，不受 Spicetify 特征码失效影响）
+- **环境诊断**：一键检测 Spotify 版本、补丁状态、8787 代理与更新锁状态
+
+> 注：工具未购买付费数字签名，首次打开若弹出 Windows SmartScreen 提示，点击「更多信息 → 仍要运行」即可。
+
+### 手动命令行：关掉 Spotify 自动更新
 
 Spicetify 自带这个开关，关掉之后补丁不会再被覆盖，插件可以长期稳定使用。
 
