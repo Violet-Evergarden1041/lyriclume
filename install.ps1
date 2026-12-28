@@ -5,7 +5,7 @@
 #>
 param(
   [switch]$NoProxyStart,
-  [switch]$BlockSpotifyUpdates
+  [switch]$AllowSpotifyUpdates
 )
 
 $ErrorActionPreference = 'Stop'
@@ -110,21 +110,26 @@ $lines[$idx] = 'extensions            = ' + ($list -join '|')
 [System.IO.File]::WriteAllLines($Ini, $lines, (New-Object System.Text.UTF8Encoding($false)))
 Ok "已注册：$($list -join ', ')"
 
-# ---------- 7. 生成开机自启守护脚本 ----------
-Step 7 '配置自动启动'
-# 停掉旧版守护脚本，确保重新写入与重启生效
+# ---------- 7. 生成开机自启 + 自动自愈守护脚本 ----------
+Step 7 '配置自动自愈守护与开机自启'
+# 停掉旧版守护脚本与旧代理进程，确保重新写入与重启生效
 $oldWatchers = Get-CimInstance Win32_Process -Filter "Name='wscript.exe'" -ErrorAction SilentlyContinue |
   Where-Object { $_.CommandLine -like '*LyricLume*start-hidden.vbs*' }
 foreach ($w in $oldWatchers) { Stop-Process -Id $w.ProcessId -Force -ErrorAction SilentlyContinue }
+$oldProxies = Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -like '*LyricLume*proxy.mjs*' }
+foreach ($pr in $oldProxies) { Stop-Process -Id $pr.ProcessId -Force -ErrorAction SilentlyContinue }
 
 $vbs = Join-Path $InstallDir 'start-hidden.vbs'
 $tpl = @'
-' LyricLume proxy watcher
-' Keeps running silently in the background; whenever Spotify.exe is running
-' and proxy.mjs is not running, launches proxy.mjs once.
+' LyricLume self-healing watcher & proxy daemon
+' 1. Watches for Spotify silent updates (xpui.spa reappearing) and auto-runs spicetify backup apply.
+' 2. Keeps local translation proxy (127.0.0.1:18787) alive whenever Spotify.exe is running.
 Option Explicit
-Dim sh, svc, spCol, nodeCol, p, hasProxy, existing
+Dim sh, fso, svc, spCol, nodeCol, p, hasProxy, existing
+Dim appData, xpuiSpa, spotifyExe, logFile, lastRepairAt, wasRunning, rc
 Set sh = CreateObject("WScript.Shell")
+Set fso = CreateObject("Scripting.FileSystemObject")
 Set svc = GetObject("winmgmts:\\.\root\cimv2")
 
 existing = 0
@@ -135,7 +140,58 @@ For Each p In svc.ExecQuery("SELECT ProcessId, CommandLine FROM Win32_Process WH
 Next
 If existing > 1 Then WScript.Quit 0
 
+appData = sh.ExpandEnvironmentStrings("%APPDATA%")
+xpuiSpa = appData & "\Spotify\Apps\xpui.spa"
+spotifyExe = appData & "\Spotify\Spotify.exe"
+logFile = "__DIR__\auto-repair.log"
+lastRepairAt = 0
+
+Sub WriteLog(msg)
+  On Error Resume Next
+  Dim ts
+  Set ts = fso.OpenTextFile(logFile, 8, True)
+  ts.WriteLine Now & " " & msg
+  ts.Close
+  On Error GoTo 0
+End Sub
+
 Do
+  On Error Resume Next
+  Set spCol = svc.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='Spotify.exe'")
+
+  ' Auto-repair when Spotify silent update restores xpui.spa
+  If fso.FileExists(xpuiSpa) And fso.FileExists("__SPICETIFY__") Then
+    If lastRepairAt = 0 Or DateDiff("s", lastRepairAt, Now) > 600 Then
+      lastRepairAt = Now
+      wasRunning = (spCol.Count > 0)
+      WriteLog "Detected Spotify update (xpui.spa exists). Starting auto-repair..."
+      If wasRunning Then
+        sh.Run "taskkill /IM Spotify.exe /F", 0, True
+        WScript.Sleep 2000
+      End If
+      sh.Run """__SPICETIFY__"" config extensions lyriclume.js", 0, True
+      rc = sh.Run("""__SPICETIFY__"" backup apply", 0, True)
+      If fso.FileExists(xpuiSpa) Then
+        WriteLog "backup apply exit=" & rc & ", upgrading spicetify and retrying..."
+        sh.Run """__SPICETIFY__"" upgrade", 0, True
+        rc = sh.Run("""__SPICETIFY__"" backup apply", 0, True)
+      End If
+      If Not fso.FileExists(xpuiSpa) Then
+        WriteLog "Auto-repair succeeded."
+      Else
+        WriteLog "Auto-repair finished but xpui.spa still exists (exit=" & rc & ")."
+      End If
+      If wasRunning And fso.FileExists(spotifyExe) Then
+        Set spCol = svc.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='Spotify.exe'")
+        If spCol.Count = 0 Then
+          sh.Run """" & spotifyExe & """", 1, False
+          WScript.Sleep 3000
+        End If
+      End If
+    End If
+  End If
+
+  ' Keep local proxy alive while Spotify is running
   Set spCol = svc.ExecQuery("SELECT ProcessId FROM Win32_Process WHERE Name='Spotify.exe'")
   If spCol.Count > 0 Then
     hasProxy = False
@@ -152,12 +208,13 @@ Do
       WScript.Sleep 3000
     End If
   End If
+  On Error GoTo 0
   WScript.Sleep 5000
 Loop
 '@
-$tpl = $tpl.Replace('__DIR__', $InstallDir).Replace('__NODE__', $node)
+$tpl = $tpl.Replace('__DIR__', $InstallDir).Replace('__NODE__', $node).Replace('__SPICETIFY__', $sp)
 [System.IO.File]::WriteAllText($vbs, ($tpl -replace "`r?`n", "`r`n"), [System.Text.Encoding]::ASCII)
-Ok "守护启动器 → $vbs"
+Ok "自动自愈守护 → $vbs"
 
 $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'LyricLume Proxy.lnk'
 $ws = New-Object -ComObject WScript.Shell
@@ -185,22 +242,32 @@ $ErrorActionPreference = $prevEAP
 if ($applyExit -ne 0) { throw "spicetify apply 失败（退出码 $applyExit），请手动运行 spicetify backup apply 查看详细输出" }
 Ok '补丁已应用'
 
-if ($BlockSpotifyUpdates) {
-  & $sp spotify-updates block 2>&1 | Out-Null
-  Ok '已屏蔽 Spotify 自动更新（避免补丁被覆盖）'
+if (-not $AllowSpotifyUpdates) {
+  $updDir = Join-Path $env:LOCALAPPDATA 'Spotify\Update'
+  try {
+    if (Test-Path $updDir) {
+      & icacls.exe $updDir /remove:d '*S-1-1-0' 2>&1 | Out-Null
+      Remove-Item $updDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    New-Item -ItemType Directory -Force -Path $updDir | Out-Null
+    & icacls.exe $updDir /deny '*S-1-1-0:(OI)(CI)W' 2>&1 | Out-Null
+    Ok '已锁定 Spotify 自动更新目录（防静默更新冲掉补丁；卸载或用助手可随时解锁）'
+  } catch {
+    Warn "锁定自动更新目录失败，但后台自愈守护仍会在更新后自动修复：$($_.Exception.Message)"
+  }
 }
 
 # ---------- 9. 启动守护与代理 ----------
 if (-not $NoProxyStart) {
-  Step 9 '启动代理'
+  Step 9 '启动守护与代理'
   Start-Process wscript.exe -ArgumentList ('"' + $vbs + '"')
   $spRunning = Get-Process -Name 'Spotify' -ErrorAction SilentlyContinue
   if ($spRunning) {
     Start-Sleep -Seconds 3
-    $running = Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue
-    if ($running) { Ok '代理已启动（127.0.0.1:8787）' } else { Warn "代理暂未监听，请稍后运行 $vbs" }
+    $running = Get-NetTCPConnection -LocalPort 18787 -State Listen -ErrorAction SilentlyContinue
+    if ($running) { Ok '代理已启动（127.0.0.1:18787）' } else { Warn "代理暂未监听，请稍后运行 $vbs" }
   } else {
-    Ok '代理守护已就绪（启动 Spotify 时将自动拉起本地代理）'
+    Ok '自动自愈守护已就绪（启动 Spotify 时将自动守护补丁与本地代理）'
   }
 }
 

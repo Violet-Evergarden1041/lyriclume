@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
@@ -108,6 +109,24 @@ namespace LyricLumeHelper
             });
         }
 
+        public static bool IsProxyHealthy(int port)
+        {
+            try
+            {
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/health");
+                req.Timeout = 800;
+                req.ReadWriteTimeout = 800;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string body = sr.ReadToEnd();
+                    return resp.StatusCode == HttpStatusCode.OK && body.IndexOf("qqlyrics-proxy", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch { }
+            return false;
+        }
+
         public static bool IsPortListening(int port)
         {
             try
@@ -185,7 +204,7 @@ namespace LyricLumeHelper
             s.SpicetifyInstalled = !string.IsNullOrEmpty(s.SpicetifyPath);
             s.ExtensionInstalled = File.Exists(ExtensionFile);
             s.PatchActive = s.SpotifyInstalled && !File.Exists(XpuiSpa) && File.Exists(XpuiExtFile);
-            s.ProxyRunning = IsPortListening(8787);
+            s.ProxyRunning = IsProxyHealthy(18787);
             s.UpdateLocked = IsUpdateLocked();
             s.NodePath = FindNode();
             s.NodeFound = !string.IsNullOrEmpty(s.NodePath);
@@ -202,7 +221,7 @@ namespace LyricLumeHelper
             sb.AppendLine("Node.js: " + (s.NodeFound ? s.NodePath : "未找到"));
             sb.AppendLine("扩展文件 lyriclume.js: " + (s.ExtensionInstalled ? "存在" : "缺失"));
             sb.AppendLine("补丁状态: " + (s.PatchActive ? "已生效" : (File.Exists(XpuiSpa) ? "失效 (xpui.spa 已被更新还原)" : "未注入")));
-            sb.AppendLine("本地代理 (127.0.0.1:8787): " + (s.ProxyRunning ? "运行中" : "未启动"));
+            sb.AppendLine("本地代理 (127.0.0.1:18787): " + (s.ProxyRunning ? "运行中 (健康)" : (IsPortListening(18787) ? "端口 18787 被其他程序占用" : "未启动")));
             sb.AppendLine("Spotify 自动更新锁: " + (s.UpdateLocked ? "已锁定" : "未锁定"));
             return sb.ToString();
         }
@@ -270,9 +289,14 @@ namespace LyricLumeHelper
 
         public static void EnsureProxyStarted(Action<string> log)
         {
-            if (IsPortListening(8787))
+            if (IsProxyHealthy(18787))
             {
-                log("本地代理 (8787) 已在运行，无需重启。");
+                log("本地代理 (127.0.0.1:18787) 健康运行中，无需重启。");
+                return;
+            }
+            if (IsPortListening(18787))
+            {
+                log("[警告] 端口 18787 已被其他程序占用，可能导致歌词翻译无法工作。");
                 return;
             }
             if (File.Exists(StartVbs))
@@ -281,8 +305,8 @@ namespace LyricLumeHelper
                 try
                 {
                     Process.Start(new ProcessStartInfo("wscript.exe", "\"" + StartVbs + "\"") { UseShellExecute = true });
-                    Thread.Sleep(1500);
-                    log(IsPortListening(8787) ? "本地代理启动成功 (127.0.0.1:8787)。" : "已触发代理守护进程（随 Spotify 启动自动拉起）。");
+                    Thread.Sleep(2000);
+                    log(IsProxyHealthy(18787) ? "本地代理启动成功 (127.0.0.1:18787)。" : "已触发自愈守护进程（随 Spotify 启动自动拉起代理）。");
                 }
                 catch (Exception ex)
                 {
@@ -423,7 +447,7 @@ namespace LyricLumeHelper
 
         public MainForm()
         {
-            Text = "译光 LyricLume · 修复与防更新助手 v1.1.1";
+            Text = "译光 LyricLume · 修复与防更新助手 v1.2.0";
             Size = new Size(640, 560);
             MinimumSize = new Size(600, 500);
             StartPosition = FormStartPosition.CenterScreen;
@@ -559,7 +583,7 @@ namespace LyricLumeHelper
             lblPatch.Text = "Spicetify 补丁： " + (s.PatchActive ? "正常生效中" : (File.Exists(CoreOps.XpuiSpa) ? "已失效（被 Spotify 更新覆盖，请点一键修复）" : "未生效"));
             lblPatch.ForeColor = s.PatchActive ? Color.FromArgb(140, 240, 175) : Color.FromArgb(255, 200, 100);
 
-            lblProxy.Text = "本地翻译代理：   " + (s.ProxyRunning ? "运行中 (127.0.0.1:8787)" : "未运行（点击修复或重启代理）");
+            lblProxy.Text = "本地翻译代理：   " + (s.ProxyRunning ? "健康运行中 (127.0.0.1:18787)" : (CoreOps.IsPortListening(18787) ? "端口 18787 被其他程序占用！" : "未运行（点击修复或重启代理）"));
             lblProxy.ForeColor = s.ProxyRunning ? Color.FromArgb(140, 240, 175) : Color.FromArgb(255, 200, 100);
 
             lblLock.Text = "自动更新防护：   " + (s.UpdateLocked ? "已锁定（不会自动冲掉补丁）" : "未锁定（Spotify 更新后会冲掉补丁）");

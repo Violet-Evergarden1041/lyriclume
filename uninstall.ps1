@@ -51,8 +51,14 @@ if (Test-Path $Ini) {
 $ext = Join-Path $SpData "Extensions\$ExtName"
 if (Test-Path $ext) { Remove-Item $ext -Force; Write-Host "  OK  已删除扩展文件" -ForegroundColor Green }
 
-# 5. 删除程序目录
+# 5. 删除程序目录并解锁 Spotify 更新目录
 if (Test-Path $InstallDir) { Remove-Item $InstallDir -Recurse -Force; Write-Host "  OK  已删除 $InstallDir" -ForegroundColor Green }
+$updDir = Join-Path $env:LOCALAPPDATA 'Spotify\Update'
+if (Test-Path $updDir) {
+  & icacls.exe $updDir /remove:d '*S-1-1-0' 2>&1 | Out-Null
+  Remove-Item $updDir -Recurse -Force -ErrorAction SilentlyContinue
+  Write-Host "  OK  已解除 Spotify 自动更新目录锁定" -ForegroundColor Green
+}
 
 # 6. 询问是否清理缓存
 $cache = Join-Path $env:LOCALAPPDATA 'Spotify\Local Storage\leveldb'

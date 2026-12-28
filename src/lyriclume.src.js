@@ -1,5 +1,5 @@
 // QQLyrics v3 — Spotify 全屏歌词 + QQ 翻译 + 逐字染色
-// 依赖：本地代理 http://127.0.0.1:8787
+// 依赖：本地代理 http://127.0.0.1:18787
 (function QQlyrics() {
   'use strict';
 
@@ -10,7 +10,7 @@
   if (window.__qqLyricsLoaded) return;
   window.__qqLyricsLoaded = true;
 
-  const PROXY = 'http://127.0.0.1:8787';
+  const PROXY = 'http://127.0.0.1:18787';
   const LS_KEY = 'qql.settings.v3';
   const CACHE_PREFIX = 'qql.lyric3.';
 
@@ -465,7 +465,7 @@
     const cached = cacheGet(detectTargetLang() + ':' + uri);
     if (cached) {
       try {
-        const c = JSON.parse(cached);
+        const c = (typeof cached === 'string') ? JSON.parse(cached) : cached;
         const nrm0 = s => (s || '').replace(/\s+/g, '').toLowerCase();
         const tN0 = nrm0(title);
         const usable0 = (c.lines || []).filter(ln => {

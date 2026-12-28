@@ -1,6 +1,6 @@
 /**
  * QQLyrics 本地代理
- * 只为解决 CORS：把 QQ 音乐接口转发到 http://127.0.0.1:8787
+ * 只为解决 CORS：把 QQ 音乐接口转发到 http://127.0.0.1:18787
  * 只监听本机，不对外暴露。
  */
 import http from 'node:http';
@@ -8,7 +8,7 @@ import { searchSongs, getSongLyrics, matchTrack } from './qq.mjs';
 import { matchNetease, getNeteaseLyrics } from './netease.mjs';
 import { translateLines, detectLang } from './translate.mjs';
 
-const PORT = 8787;
+const PORT = 18787;
 const HOST = '127.0.0.1';
 
 /* 简单内存缓存，避免同一首歌反复请求 */
