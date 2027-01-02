@@ -12,7 +12,7 @@
 
   const PROXY = 'http://127.0.0.1:18787';
   const LS_KEY = 'qql.settings.v3';
-  const CACHE_PREFIX = 'qql.lyric3.';
+  const CACHE_PREFIX = 'qql.lyric4.';
 
   /* ---------- 目标语言 ---------- */
   const LANGS = [
@@ -113,7 +113,8 @@
       savedAt: Date.now(),
       lines: obj.lines,
       source: obj.source,
-      hasTrans: obj.hasTrans,
+      hasTrans: !!obj.hasTrans,
+      srcLang: obj.srcLang || '',
     });
     try {
       localStorage.setItem(CACHE_PREFIX + uri, payload);
@@ -259,9 +260,7 @@
 
   setInterval(injectBarEntry, 1500);
   setInterval(updateFabs, 300);   // 右上角浮动按钮的位置与显隐
-  try { cacheSweep(0); } catch (e) {}   // 启动时清 v1 老缓存 + 过期条目
-  setTimeout(prefetchQueue, 4000);
-  setInterval(prefetchQueue, 5000);   // 队列变化（手动加歌等）也能覆盖
+  try { cacheSweep(0); } catch (e) {}   // 启动时清旧版本缓存 + 过期条目
   injectBarEntry();
 
   const $ = s => root.querySelector(s);
@@ -417,7 +416,9 @@
     return (j && j.texts) || [];
   }
 
-  async function loadFromSpotifyLyrics(uri, targetLang) {
+  let loadSeq = 0;
+
+  async function fetchSpotifyOriginalLyrics(uri) {
     const id = String(uri || '').split(':')[2];
     if (!id || !Spicetify.CosmosAsync) return null;
     const r = await Spicetify.CosmosAsync.get(
@@ -429,27 +430,21 @@
       .filter(x => x.text);
     if (spl.length < 3) return null;
 
-    let lines = spotifyLinesToData(spl);
+    const lines = spotifyLinesToData(spl);
     const srcLang = guessLang(spl.map(x => x.text));
-    if (targetLang && targetLang !== srcLang) {
-      try {
-        const texts = spl.map(x => x.text);
-        const trs = await translateViaProxy(texts, targetLang);
-        if (trs && trs.length) {
-          // 翻译是按「有文字的行」返回的，和 spl 一一对应
-          lines = lines.map((l, i) => Object.assign({}, l, { tr: trs[i] || '' }));
-        }
-      } catch (e) {}
-    }
-    return { lines, uri, source: 'spotify', hasTrans: true, srcLang };
+    return { lines, spl, uri, source: 'spotify', hasTrans: false, srcLang };
   }
 
   async function loadForTrack(item) {
+    if (!opened || !item) return;
+    const seq = ++loadSeq;
     const uri = item.uri;
     const meta = item.metadata || {};
     const title = meta.title || '';
     const artist = meta.artist_name || '';
     const durationMs = Spicetify.Player.getDuration ? Spicetify.Player.getDuration() : 0;
+    const targetLang = detectTargetLang();
+    const cacheKey = targetLang + ':' + uri;
 
     titleEl.textContent = title || '—';
     subEl.textContent = artist || '—';
@@ -462,7 +457,7 @@
 
     if (!title) { setMsg(tr2('idle')); return; }
 
-    const cached = cacheGet(detectTargetLang() + ':' + uri);
+    const cached = cacheGet(cacheKey);
     if (cached) {
       try {
         const c = (typeof cached === 'string') ? JSON.parse(cached) : cached;
@@ -475,43 +470,75 @@
           return true;
         });
         if (usable0.length >= 2) {
-          current = Object.assign({}, c, { uri });
+          const srcLang0 = c.srcLang || guessLang((c.lines || []).map(ln => (ln.tokens || []).map(t => t.w).join('')));
+          const same0 = !!srcLang0 && srcLang0 === targetLang;
+          const lines0 = same0 ? c.lines.map(l => Object.assign({}, l, { tr: '' })) : c.lines;
+          current = Object.assign({}, c, { uri, srcLang: srcLang0, lines: lines0, hasTrans: same0 ? false : !!c.hasTrans });
           buildLyrics();
           return;
         }
-        localStorage.removeItem(CACHE_PREFIX + uri);   // 坏缓存，丢掉重取
+        localStorage.removeItem(CACHE_PREFIX + cacheKey);   // 坏缓存，丢掉重取
       } catch (e) {
-        localStorage.removeItem(CACHE_PREFIX + uri);
+        localStorage.removeItem(CACHE_PREFIX + cacheKey);
       }
     }
 
     setMsg(tr2('loading'));
     try {
-      const targetLang = detectTargetLang();
+      // 1) 先用 Spotify 自带歌词（不爬取、不会匹配错歌），拿到原文立刻先上屏
+      let spOrig = null;
+      try { spOrig = await fetchSpotifyOriginalLyrics(uri); } catch (e) { spOrig = null; }
+      if (seq !== loadSeq || !opened) return;
 
-      // 1) 先用 Spotify 自带歌词（不爬取、不会匹配错歌）
-      let spData = null;
-      try { spData = await loadFromSpotifyLyrics(uri, targetLang); } catch (e) { spData = null; }
-      if (spData && spData.lines.length >= 3) {
-        current = spData;
-        cacheSet(targetLang + ':' + uri, current);
-        buildLyrics();
+      if (spOrig && spOrig.lines.length >= 3) {
+        const same = !!spOrig.srcLang && spOrig.srcLang === targetLang;
+        current = {
+          lines: spOrig.lines,
+          uri,
+          source: 'spotify',
+          hasTrans: false,
+          srcLang: spOrig.srcLang,
+        };
+        buildLyrics();   // 先把原歌词立即渲染出来，不等待翻译
+
+        if (same || !targetLang) {
+          cacheSet(cacheKey, current);
+          return;
+        }
+
+        // 后台异步拉取翻译，失败不影响已显示的原歌词
+        try {
+          const texts = spOrig.spl.map(x => x.text);
+          const trs = await translateViaProxy(texts, targetLang);
+          if (seq !== loadSeq || !opened || !current || current.uri !== uri || detectTargetLang() !== targetLang) return;
+          if (trs && trs.some(x => x && String(x).trim())) {
+            const merged = spOrig.lines.map((l, i) => Object.assign({}, l, { tr: trs[i] || '' }));
+            current = Object.assign({}, current, { lines: merged, hasTrans: true });
+            cacheSet(cacheKey, current);
+            buildLyrics();
+          }
+        } catch (e) { /* 翻译失败时保留原歌词 */ }
         return;
       }
 
-      // 2) 兜底：QQ / 网易云
-      const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }) });
-      if (targetLang && targetLang !== 'zh') q.set('to', targetLang);
-      const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2500).then(r => r.json());
+      // 2) 兜底：QQ / 网易云（先拿原文再按需翻译，或直接由代理返回）
+      const q = new URLSearchParams({ track: JSON.stringify({ title, artist, durationMs }), to: targetLang });
+      const data = await fetchRetry(`${PROXY}/resolve?${q}`, 2, 2000).then(r => r.json());
+      if (seq !== loadSeq || !opened) return;
       if (!data || !data.source || !(data.lines || []).length) {
         setMsg(tr2('fail'));
         current = null;
         return;
       }
-      current = { lines: data.lines, uri, source: data.source, match: data.match, hasTrans: data.hasTrans, srcLang: data.srcLang };
-      cacheSet(detectTargetLang() + ':' + uri, current);
+      const srcLang2 = data.srcLang || guessLang(data.lines.map(ln => (ln.tokens || []).map(t => t.w).join('')));
+      const same2 = !!srcLang2 && srcLang2 === targetLang;
+      const lines2 = same2 ? data.lines.map(l => Object.assign({}, l, { tr: '' })) : data.lines;
+      const hasTrans2 = same2 ? false : lines2.some(l => l.tr && l.tr.trim());
+      current = { lines: lines2, uri, source: data.source, match: data.match, hasTrans: hasTrans2, srcLang: srcLang2 };
+      if (same2 || hasTrans2) cacheSet(cacheKey, current);
       buildLyrics();
     } catch (e) {
+      if (seq !== loadSeq) return;
       setMsg(tr2('fail'));
     }
   }
@@ -535,6 +562,7 @@
   }
 
   async function prefetchQueue() {
+    if (!opened) return;
     let items = [];
     try {
       const q = await Spicetify.Platform.PlayerAPI.getQueue();
@@ -566,16 +594,22 @@
     }
 
     for (const t of list) {
+      if (!opened) break;
+      const tl = detectTargetLang();
       if (prefetching.has(t.uri)) continue;
-      if (cacheHas(detectTargetLang() + ':' + t.uri)) continue;
+      if (cacheHas(tl + ':' + t.uri)) continue;
       prefetching.add(t.uri);
       try {
-        const q = new URLSearchParams({ track: JSON.stringify({ title: t.title, artist: t.artist, durationMs: t.durationMs }) });
-        const tl = detectTargetLang();
-        if (tl && tl !== 'zh') q.set('to', tl);
+        const q = new URLSearchParams({ track: JSON.stringify({ title: t.title, artist: t.artist, durationMs: t.durationMs }), to: tl });
         const data = await fetchRetry(`${PROXY}/resolve?${q}`, 1, 800).then(r => r.json());
         if (data && data.source && (data.lines || []).length) {
-          cacheSet(detectTargetLang() + ':' + t.uri, { lines: data.lines, source: data.source, hasTrans: data.hasTrans });
+          const srcLangP = data.srcLang || guessLang(data.lines.map(ln => (ln.tokens || []).map(x => x.w).join('')));
+          const sameP = !!srcLangP && srcLangP === tl;
+          const linesP = sameP ? data.lines.map(l => Object.assign({}, l, { tr: '' })) : data.lines;
+          const hasTransP = sameP ? false : linesP.some(l => l.tr && l.tr.trim());
+          if (sameP || hasTransP) {
+            cacheSet(tl + ':' + t.uri, { lines: linesP, source: data.source, hasTrans: hasTransP, srcLang: srcLangP });
+          }
         }
       } catch (e) { /* 单首失败不影响其他 */ }
       prefetching.delete(t.uri);
@@ -1004,14 +1038,6 @@
         curEl.textContent = fmt(t);
         barFill.style.width = pct + '%';
         barKnob.style.left = pct + '%';
-      }
-    } catch (e) {}
-
-    // 快播完了就立刻补拉队列（不用等定时器）
-    try {
-      if (dur && t > 0 && dur - t < 45000 && performance.now() - lastPrefetchAt > 4000) {
-        lastPrefetchAt = performance.now();
-        prefetchQueue();
       }
     } catch (e) {}
 
@@ -1495,6 +1521,11 @@
   if (Spicetify.Player.addEventListener) {
     Spicetify.Player.addEventListener('songchange', () => {
       const item = Spicetify.Player.data && Spicetify.Player.data.item;
+      if (!opened) {
+        current = null;
+        rendered = null;
+        return;
+      }
       if (item) loadForTrack(item);
       // 换了播放列表就把预加载窗口重置回 10 首
       const ctx = currentContextUri();
@@ -1503,7 +1534,6 @@
         prefetchDepth = PREFETCH_START;
         prefetchSatisfied = 0;
       }
-      setTimeout(prefetchQueue, 1500);
     });
     Spicetify.Player.addEventListener('onplaypause', () => {
       if (opened) updateFrame(nowMs(), true);

@@ -210,21 +210,42 @@ const server = http.createServer(async (req, res) => {
       const allTexts = out.lines.map(l => (l.tokens || []).map(t => t.w).join(''));
       out.srcLang = detectLang(allTexts);
 
-      // 目标语言：不传或中文 = 用平台自带译文
+      // 目标语言处理：
+      // - 同语种（to === srcLang）：明确清空译文，绝不泄漏平台自带的中文译文
+      // - 目标非中文且机翻失败：同样清空平台中文译文，避免日语/英语模式下出现中文翻译
       if (to) {
         const texts = allTexts;
         const srcLang = out.srcLang;
-        const hasHuman = out.lines.filter(l => l.tr && l.tr.trim()).length;
-        const needMachine = to !== 'zh' || hasHuman < out.lines.length * 0.3;
-        if (to !== srcLang && needMachine) {
-          try {
-            const r = await translateLines(texts, to);
-            if (r.provider) {
-              out.lines = out.lines.map((l, i) => Object.assign({}, l, { tr: r.texts[i] || '' }));
-              out.translatedTo = to;
-              out.translator = r.provider;
+        if (to === srcLang) {
+          out = Object.assign({}, out, {
+            lines: out.lines.map(l => Object.assign({}, l, { tr: '' })),
+            hasTrans: false,
+            translatedTo: to,
+          });
+        } else {
+          const hasHuman = out.lines.filter(l => l.tr && l.tr.trim()).length;
+          const needMachine = to !== 'zh' || hasHuman < out.lines.length * 0.3;
+          if (needMachine) {
+            let translated = false;
+            try {
+              const r = await translateLines(texts, to);
+              if (r.provider && Array.isArray(r.texts) && r.texts.some(x => x && String(x).trim())) {
+                out = Object.assign({}, out, {
+                  lines: out.lines.map((l, i) => Object.assign({}, l, { tr: r.texts[i] || '' })),
+                  hasTrans: true,
+                  translatedTo: to,
+                  translator: r.provider,
+                });
+                translated = true;
+              }
+            } catch (e) {}
+            if (!translated && to !== 'zh') {
+              out = Object.assign({}, out, {
+                lines: out.lines.map(l => Object.assign({}, l, { tr: '' })),
+                hasTrans: false,
+              });
             }
-          } catch (e) { /* 翻译失败就保留平台译文 */ }
+          }
         }
       }
 
