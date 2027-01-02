@@ -75,8 +75,8 @@ const PROVIDERS = [
   { name: 'yandex', fn: yandexOne },
 ];
 
-/** 把行切成块，每块不超过 limit 个字符 */
-function chunk(lines, limit = 1200) {
+/** 把行切成块，每块不超过 limit 个字符（中日韩字符 URL 编码后占 9 字节，450 字内可稳妥避免 Google GET URL 过长 414） */
+function chunk(lines, limit = 450) {
   const out = [];
   let cur = [];
   let len = 0;
@@ -142,7 +142,7 @@ export async function translateLines(texts, to, from = 'auto') {
   if (srcLang === to) return { texts: texts.slice(), provider: 'same' };
   if (!src.length) return { texts: texts.map(() => ''), provider: null };
 
-  const parts = chunk(src, 1200);
+  const parts = chunk(src, 450);
   const results = new Array(src.length).fill('');
 
   let provider = null;

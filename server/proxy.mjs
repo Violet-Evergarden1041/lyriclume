@@ -148,12 +148,13 @@ const server = http.createServer(async (req, res) => {
 
       let out = { source: null, lines: [], match: null };
 
-      // 1) 网易云
+      // 1) 网易云（过滤低分误匹配，避免拉到别的歌的歌词）
       try {
         const m = await cachedNeteaseMatch(track);
-        if (m && m.best) {
+        const good = ((m && m.candidates) || []).filter(c => (c.score || 0) >= 65);
+        if (good.length) {
           let ci = 0;
-          for (const c of (m.candidates || []).slice(0, 3)) {
+          for (const c of good.slice(0, 3)) {
             if (ci++ > 0) await new Promise(r => setTimeout(r, 700));
             try {
               const d = await getNeteaseLyrics(c.id);
@@ -166,12 +167,13 @@ const server = http.createServer(async (req, res) => {
         }
       } catch (e) { /* 网易云不可用，走 QQ */ }
 
-      // 2) QQ 音乐兜底
+      // 2) QQ 音乐兜底（同样要求最低匹配分）
       if (!out.source) {
         try {
           const m = await cachedMatch(track);
+          const goodQ = ((m && m.candidates) || []).filter(c => (c.score || 0) >= 65);
           let cj = 0;
-          for (const c of ((m && m.candidates) || []).slice(0, 3)) {
+          for (const c of goodQ.slice(0, 3)) {
             if (cj++ > 0) await new Promise(r => setTimeout(r, 700));
             try {
               const d = await getSongLyrics(c.songmid, c.songid);
@@ -191,7 +193,8 @@ const server = http.createServer(async (req, res) => {
         await new Promise(r => setTimeout(r, wait));
         try {
           const m2 = await cachedMatch(track);
-          for (const c of ((m2 && m2.candidates) || []).slice(0, 2)) {
+          const goodQ2 = ((m2 && m2.candidates) || []).filter(c => (c.score || 0) >= 65);
+          for (const c of goodQ2.slice(0, 2)) {
             try {
               const d2 = await getSongLyrics(c.songmid, c.songid);
               if (usable(d2.lines).length >= 3) {
